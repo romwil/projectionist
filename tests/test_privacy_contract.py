@@ -138,7 +138,8 @@ ALLOWED_HOSTS = {
     "plex.tv", "app.plex.tv", "discover.provider.plex.tv",
     "api.themoviedb.org", "www.themoviedb.org", "image.tmdb.org", "api4.thetvdb.com", "artworks.thetvdb.com",
     "webservice.fanart.tv", "assets.fanart.tv", "www.omdbapi.com", "en.wikipedia.org",
-    "www.wikidata.org", "metadata-static.plex.tv",
+    "www.wikidata.org", "metadata-static.plex.tv", "api.tvmaze.com", "static.tvmaze.com",
+    "www.tvmaze.com",
     "api.open-meteo.com", "geocoding-api.open-meteo.com", "api.resend.com", "api.opensubtitles.com",
     "www.youtube.com", "www.youtube-nocookie.com", "www.w3.org",
     # Weather Channel (only while someone watches it); listed in PRIVACY.md.

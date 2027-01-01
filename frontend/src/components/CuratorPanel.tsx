@@ -30,6 +30,7 @@ import CuratorPendingActions from "./CuratorPendingActions";
 import YouthAskButton, { YouthLockMark, youthOwnerName } from "./YouthAskButton";
 import { useCuratorThread } from "../hooks/useCuratorThread";
 import { useCuratorPanel } from "./CuratorPanelProvider";
+import Thumb from "./Thumb";
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -286,13 +287,11 @@ export default function CuratorPanel() {
                         data-testid="curator-panel-title-card-locked"
                       >
                         <div className="cp-card-poster">
-                          {item.poster_url ? (
-                            <img src={item.poster_url} alt="" loading="lazy" />
-                          ) : (
+                          <Thumb src={item.poster_url}>
                             <span className="material-symbols-outlined" aria-hidden="true">
                               movie
                             </span>
-                          )}
+                          </Thumb>
                         </div>
                         <div className="cp-card-info">
                           <div className="cp-card-title">{cardTitleLabel}</div>
@@ -312,13 +311,11 @@ export default function CuratorPanel() {
                   }
                   const posterEl = (
                     <div className="cp-card-poster">
-                      {item.poster_url ? (
-                        <img src={item.poster_url} alt="" loading="lazy" />
-                      ) : (
+                      <Thumb src={item.poster_url}>
                         <span className="material-symbols-outlined" aria-hidden="true">
                           movie
                         </span>
-                      )}
+                      </Thumb>
                     </div>
                   );
                   return (

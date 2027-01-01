@@ -354,6 +354,17 @@ def resolve_art_row(
     return found
 
 
+async def _outside_row(
+    settings: Any, media_type: str, tmdb_id: int, kind: str, *, youth: bool, data_dir: Any
+) -> dict[str, Any]:
+    from projectionist.library import outside_art
+
+    cache = get_poster_cache(data_dir, cache_name=ART_CACHE_NAME) if data_dir is not None else None
+    if cache is not None and cache.is_negative(f"outside:{media_type}:{tmdb_id}:{kind}"):
+        raise ArtNotFound()
+    return await asyncio.to_thread(outside_art.outside_row, settings, media_type, tmdb_id, kind, youth=youth)
+
+
 async def load_cached_art(
     db: Any,
     settings: Any,
@@ -371,10 +382,19 @@ async def load_cached_art(
     if art_kind not in _KINDS:
         raise ArtNotFound()
     # A page asks for dozens at once: database and disk reads stay off the event loop.
-    row = await run_db(resolve_art_row, db, media_type, item_id, id_type)
+    from projectionist.youth.apply import art_allowed_for_user, youth_gate_active
+
+    if id_type == "outside":
+        number = _positive_int(item_id)
+        if media_type not in _MEDIA_TYPES or art_kind not in ("poster", "backdrop") or not number:
+            raise ArtNotFound()
+        row: Optional[dict[str, Any]] = await _outside_row(
+            settings, media_type, number, art_kind, youth=youth_gate_active(user), data_dir=data_dir
+        )
+    else:
+        row = await run_db(resolve_art_row, db, media_type, item_id, id_type)
     if row is None:
         raise ArtNotFound()
-    from projectionist.youth.apply import art_allowed_for_user
 
     if not art_allowed_for_user(row, user=user, settings=settings, db=db):
         raise ArtNotFound()

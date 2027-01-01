@@ -321,6 +321,17 @@ function PersonPageContent() {
                   {bioOpen ? "Less" : "More"}
                 </button>
               ) : null}
+              {person.biography_url ? (
+                <a
+                  className="pp-bio-more pp-bio-source"
+                  href={String(person.biography_url)}
+                  target="_blank"
+                  rel="noreferrer"
+                  data-testid="person-bio-source"
+                >
+                  Wikipedia
+                </a>
+              ) : null}
             </div>
           ) : null}
           <dl className="pp-stats" data-testid="person-stats">
@@ -473,8 +484,8 @@ function PersonPageContent() {
               {beyond.status === BEYOND_STATUS.error
                 ? "Could not search beyond the collection. Try again."
                 : beyond.status === BEYOND_STATUS.empty
-                  ? "Nothing more turned up on TMDB."
-                  : "Search beyond looks them up on TMDB. Nothing is added unless someone queues it."}
+                  ? "Nothing more turned up."
+                  : "Search beyond looks them up on Wikidata. Nothing is added unless someone queues it."}
             </p>
           </div>
           <button

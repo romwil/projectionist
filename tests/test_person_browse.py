@@ -17,7 +17,7 @@ from projectionist.library.titles import get_title_detail
 
 class TitleDetailCreditsTests(unittest.TestCase):
     @patch("projectionist.library.titles.cached_machine_identifier", return_value="")
-    @patch("projectionist.library.titles.TMDBClient")
+    @patch("projectionist.library.external_search.TMDBClient")
     def test_prefers_db_credits_when_in_library(self, mock_tmdb_cls, _machine) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.movie_details.return_value = {
@@ -86,7 +86,7 @@ class TitleDetailCreditsTests(unittest.TestCase):
             self.assertEqual(detail.keywords, ["dystopia"])
 
     @patch("projectionist.library.titles.cached_machine_identifier", return_value="")
-    @patch("projectionist.library.titles.TMDBClient")
+    @patch("projectionist.library.external_search.TMDBClient")
     def test_show_detail_includes_episode_progress(self, mock_tmdb_cls, _machine) -> None:
         mock_tmdb_cls.return_value.tv_details.return_value = {}
         mock_tmdb_cls.youtube_trailer_key.return_value = ""
@@ -113,7 +113,7 @@ class TitleDetailCreditsTests(unittest.TestCase):
             self.assertEqual(detail.unwatched_episode_count, 12)
 
     @patch("projectionist.library.titles.cached_machine_identifier", return_value="")
-    @patch("projectionist.library.titles.TMDBClient")
+    @patch("projectionist.library.external_search.TMDBClient")
     def test_tv_fills_cast_keywords_and_credits(self, mock_tmdb_cls, _machine) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.tv_details.return_value = {
@@ -176,17 +176,17 @@ class PersonApiTests(unittest.TestCase):
         os.environ.pop("LLM_PROVIDER", None)
         self._tmpdir.cleanup()
 
-    @patch("projectionist.web.app.TMDBClient")
-    def test_person_api_merges_tmdb_and_library(self, mock_tmdb_cls) -> None:
-        mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.person_details.return_value = {
-            "id": 287,
+    @patch("projectionist.library.person_reference.FilmReference")
+    def test_person_api_merges_outside_facts_and_library(self, mock_cls) -> None:
+        mock_cls.return_value.person_by_tmdb.return_value = 35332
+        mock_cls.return_value.person_details.return_value = {
+            "id": 35332,
+            "wikidata_id": "Q35332",
             "name": "Brad Pitt",
             "biography": "Actor and producer.",
             "birthday": "1963-12-18",
             "deathday": None,
             "place_of_birth": "Oklahoma",
-            "profile_path": "/pitt.jpg",
             "known_for_department": "Acting",
             "combined_credits": {
                 "cast": [
@@ -197,13 +197,6 @@ class PersonApiTests(unittest.TestCase):
                 "crew": [{"id": 78, "media_type": "movie"}],
             },
         }
-        mock_tmdb.profile_url.return_value = "https://image.tmdb.org/t/p/w342/pitt.jpg"
-        from projectionist.connectors.tmdb import TMDBClient as RealTMDBClient
-
-        mock_tmdb_cls.filmography_total_from_combined_credits = staticmethod(
-            RealTMDBClient.filmography_total_from_combined_credits
-        )
-
         with patch.object(self.app_mod, "_settings") as mock_settings:
             settings = MagicMock()
             settings.tmdb_api_key = "tmdb"
@@ -231,6 +224,9 @@ class PersonApiTests(unittest.TestCase):
             )
             self.assertTrue(item_id)
 
+            own = self.client.get("/api/person/287").json()["person_id"]
+            by_own_number = self.client.get(f"/api/person/p{own}").json()
+            self.assertIn("Actor and producer", by_own_number["biography"])
             response = self.client.get("/api/person/287")
             self.assertEqual(response.status_code, 200)
             payload = response.json()

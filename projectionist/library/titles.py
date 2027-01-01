@@ -9,8 +9,9 @@ from typing import Any, List, Mapping, Optional
 from projectionist.config_store import Settings
 from projectionist.connectors.fanart import FanartClient
 from projectionist.connectors.plex import cached_machine_identifier, plex_watch_url
-from projectionist.connectors.tmdb import TMDBClient
 from projectionist.library.db import Database
+from projectionist.library.cached_art import art_route
+from projectionist.library.external_search import screen_client
 from projectionist.library.play_counts import effective_view_count, enrich_rows_with_episode_play_sums
 from projectionist.models.schemas import CreditPerson, PlotKnowledge, TitleDetail
 
@@ -40,7 +41,7 @@ def _credit_from_db_row(row) -> CreditPerson:
 def _credits_from_tmdb(
     credits_payload: Mapping[str, Any],
     *,
-    tmdb: TMDBClient,
+    tmdb: Any,
     cast_limit: int = 12,
 ) -> List[CreditPerson]:
     """Map TMDB credits.cast / directors into CreditPerson rows."""
@@ -176,13 +177,20 @@ def _needs_tmdb_enrichment(detail: TitleDetail) -> bool:
     return False
 
 
-def _apply_tmdb_movie_meta(detail: TitleDetail, meta: Mapping[str, Any], tmdb: TMDBClient) -> None:
+def _outside_poster(detail: TitleDetail, meta: Mapping[str, Any], tmdb: Any) -> str:
+    found = tmdb.poster_url(meta.get("poster_path"))
+    if found or detail.in_library or not detail.tmdb_id:
+        return str(found or "")
+    return art_route(detail.media_type, "outside", str(detail.tmdb_id), "poster")
+
+
+def _apply_tmdb_movie_meta(detail: TitleDetail, meta: Mapping[str, Any], tmdb: Any) -> None:
     detail.title = detail.title or str(meta.get("title") or "")
     detail.overview = detail.overview or str(meta.get("overview") or "")
     if detail.rating is None:
         detail.rating = float(meta.get("vote_average") or 0) or None
     if not detail.poster_url:
-        detail.poster_url = tmdb.poster_url(meta.get("poster_path"))
+        detail.poster_url = _outside_poster(detail, meta, tmdb)
     if not detail.backdrop_url:
         detail.backdrop_url = tmdb.backdrop_url(meta.get("backdrop_path"))
     if detail.runtime_minutes is None:
@@ -196,7 +204,7 @@ def _apply_tmdb_movie_meta(detail: TitleDetail, meta: Mapping[str, Any], tmdb: T
     if not detail.original_language:
         detail.original_language = str(meta.get("original_language") or "")
     if not detail.content_rating:
-        detail.content_rating = str(TMDBClient.us_content_rating(meta) or "")
+        detail.content_rating = str(tmdb.us_content_rating(meta) or "")
     if not detail.countries:
         countries = meta.get("production_countries") or []
         if isinstance(countries, list):
@@ -214,17 +222,17 @@ def _apply_tmdb_movie_meta(detail: TitleDetail, meta: Mapping[str, Any], tmdb: T
             detail.credits = _credits_from_tmdb(credits, tmdb=tmdb)
     detail.keywords = detail.keywords or _keyword_names_from_tmdb(meta)
     if not detail.trailer_youtube_key:
-        trailer_key = TMDBClient.youtube_trailer_key(meta)
+        trailer_key = tmdb.youtube_trailer_key(meta)
         detail.trailer_youtube_key = trailer_key if isinstance(trailer_key, str) else ""
 
 
-def _apply_tmdb_tv_meta(detail: TitleDetail, meta: Mapping[str, Any], tmdb: TMDBClient) -> None:
+def _apply_tmdb_tv_meta(detail: TitleDetail, meta: Mapping[str, Any], tmdb: Any) -> None:
     detail.title = detail.title or str(meta.get("name") or "")
     detail.overview = detail.overview or str(meta.get("overview") or "")
     if detail.rating is None:
         detail.rating = float(meta.get("vote_average") or 0) or None
     if not detail.poster_url:
-        detail.poster_url = tmdb.poster_url(meta.get("poster_path"))
+        detail.poster_url = _outside_poster(detail, meta, tmdb)
     if not detail.backdrop_url:
         detail.backdrop_url = tmdb.backdrop_url(meta.get("backdrop_path"))
     if not detail.first_air_date:
@@ -232,7 +240,7 @@ def _apply_tmdb_tv_meta(detail: TitleDetail, meta: Mapping[str, Any], tmdb: TMDB
     if not detail.original_language:
         detail.original_language = str(meta.get("original_language") or "")
     if not detail.content_rating:
-        detail.content_rating = str(TMDBClient.us_content_rating(meta) or "")
+        detail.content_rating = str(tmdb.us_content_rating(meta) or "")
     if not detail.status:
         detail.status = str(meta.get("status") or "")
     if not detail.countries:
@@ -249,7 +257,7 @@ def _apply_tmdb_tv_meta(detail: TitleDetail, meta: Mapping[str, Any], tmdb: TMDB
             detail.credits = _credits_from_tmdb(credits, tmdb=tmdb)
     detail.keywords = detail.keywords or _keyword_names_from_tmdb(meta)
     if not detail.trailer_youtube_key:
-        trailer_key = TMDBClient.youtube_trailer_key(meta)
+        trailer_key = tmdb.youtube_trailer_key(meta)
         detail.trailer_youtube_key = trailer_key if isinstance(trailer_key, str) else ""
 
 
@@ -298,8 +306,11 @@ def get_title_detail(
     tvdb_id: Optional[int] = None,
     rating_key: Optional[str] = None,
     enrich: bool = True,
+    reference: Any = None,
 ) -> TitleDetail:
-    """Assemble title detail from the local library, optionally enriching via TMDB/Fanart.
+    """Assemble title detail from the local library, optionally enriching it from outside.
+
+    ``reference`` is the client to ask when the answer is for the curator.
 
     ``enrich=False`` returns local DB fields only (plus a cheap cached Plex watch URL).
     Use that for first paint; pass ``enrich=True`` for trailer/rating/runtime fill-in.
@@ -391,11 +402,10 @@ def get_title_detail(
     resolved_tmdb_id = detail.tmdb_id
     if (
         enrich
-        and settings.tmdb_api_key
         and resolved_tmdb_id
-        and _needs_tmdb_enrichment(detail)
+        and (not (detail.title and detail.overview) if reference else _needs_tmdb_enrichment(detail))
     ):
-        tmdb = TMDBClient(settings.tmdb_api_key, timeout=_TITLE_DETAIL_TMDB_TIMEOUT)
+        tmdb = reference or screen_client(settings, timeout=_TITLE_DETAIL_TMDB_TIMEOUT)
         try:
             if media_type == "movie":
                 _apply_tmdb_movie_meta(detail, tmdb.movie_details(resolved_tmdb_id), tmdb)

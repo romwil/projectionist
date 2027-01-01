@@ -40,7 +40,7 @@ class ChatPlayKeyTests(base.PlayIdApiTests):
 
     def reopened(self, user_id: str, blocks: list[dict] | None = None) -> list[dict]:
         sid = self.thread(user_id, blocks)
-        with patch("projectionist.agent.title_links.tmdb_lookup", return_value=lambda *a, **k: None):
+        with patch("projectionist.agent.title_links.title_lookup", return_value=lambda *a, **k: None):
             response = self.client(user_id).get(f"/api/chat/threads/{sid}/messages")
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["messages"]

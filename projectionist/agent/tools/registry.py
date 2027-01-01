@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from projectionist.agent.tools._helpers import (
     Any,
     Callable,
@@ -28,6 +30,22 @@ from projectionist.agent.tools.watchlist import WatchlistToolsMixin
 from projectionist.agent.tools.lists import ListsToolsMixin
 from projectionist.agent.tools.live_channels import LiveChannelsToolsMixin
 from projectionist.agent.tools.tonight import TonightToolsMixin
+
+_ASKS_OUTSIDE = frozenset(
+    {
+        "compare_filmographies",
+        "explore_genre",
+        "find_collection_gaps",
+        "get_title_detail",
+        "recommend_hidden_gems",
+        "research_company",
+        "research_person",
+        "research_title",
+        "search_beyond_library",
+        "upcoming_premieres",
+    }
+)
+
 
 class ToolRegistry(
     LibraryToolsMixin,
@@ -390,7 +408,11 @@ class ToolRegistry(
             return json.dumps({"error": denial, "code": "agent_tool_not_permitted"})
         logger.debug("Executing tool %s", name)
         try:
-            result = await handler(arguments)
+            if name in _ASKS_OUTSIDE:
+                # These wait on other services. In a thread, they hold up only this reply.
+                result = await asyncio.to_thread(lambda: asyncio.run(handler(arguments)))
+            else:
+                result = await handler(arguments)
             try:
                 parsed = json.loads(result)
             except (TypeError, json.JSONDecodeError):

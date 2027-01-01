@@ -252,7 +252,7 @@ class CuratorAgentToolLoopTests(unittest.IsolatedAsyncioTestCase):
             agent.provider = MagicMock()
             agent.provider.chat = AsyncMock(side_effect=mock_chat)
 
-            with patch("projectionist.agent.tools.TMDBClient") as mock_tmdb_cls:
+            with patch("projectionist.agent.tools.FilmReference") as mock_tmdb_cls:
                 mock_tmdb = mock_tmdb_cls.return_value
                 mock_tmdb.genre_list_movies.return_value = [{"id": 99, "name": "Documentary"}]
                 result = await agent.run("session-stop", "missing BBC science documentaries")
@@ -314,7 +314,7 @@ class CuratorAgentToolLoopTests(unittest.IsolatedAsyncioTestCase):
             agent.provider = MagicMock()
             agent.provider.chat = AsyncMock(side_effect=mock_chat)
 
-            with patch("projectionist.agent.tools.TMDBClient") as mock_tmdb_cls:
+            with patch("projectionist.agent.tools.FilmReference") as mock_tmdb_cls:
                 mock_tmdb = mock_tmdb_cls.return_value
                 mock_tmdb.genre_list_tv.return_value = [{"id": 36, "name": "History"}]
                 mock_tmdb.discover_tv.return_value = []

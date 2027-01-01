@@ -491,11 +491,11 @@ def _sanitize_chat_blocks(blocks: List[Dict[str, Any]], registry: ToolRegistry) 
 
 async def _check_title_links(blocks: List[Dict[str, Any]], registry: ToolRegistry, db: Database) -> List[Dict[str, Any]]:
     """Point every title link at the title it names (models invent ids)."""
-    from projectionist.agent.title_links import remember_titles, repair_blocks, tmdb_lookup
+    from projectionist.agent.title_links import remember_titles, repair_blocks, title_lookup
 
     known = dict(registry.known_titles)
     remember_titles(known, [card.model_dump() for card in registry.cards])
-    return await run_db(repair_blocks, blocks, db, lookup=tmdb_lookup(registry.settings), known=known)
+    return await run_db(repair_blocks, blocks, db, lookup=title_lookup(registry.settings), known=known)
 
 
 def _finalize_chat_blocks(blocks: List[Dict[str, Any]], registry: ToolRegistry) -> List[Dict[str, Any]]:

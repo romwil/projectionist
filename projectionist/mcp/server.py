@@ -42,7 +42,7 @@ mcp = FastMCP(
         "library_aggregate for counts; library_facet_catalog for top directors/actors; "
         "library_tv_episodes and library_tv_progress for TV episode-level queries. "
         "sample_owned_library is an owned inventory sample — not collection gaps; "
-        "use discover_missing_titles for TMDB titles missing from the library. "
+        "use discover_missing_titles for titles missing from the library. "
         "Live programme lists are owned library_query hits with playable keys; "
         "never schedule discover_missing_titles gaps. There is no MCP Live publish "
         "tool — the owner publishes in Admin. "
@@ -93,30 +93,20 @@ def _filter_mapping(**kwargs: Any) -> dict[str, Any]:
 
 
 def _public_tmdb_item(item: dict[str, Any]) -> dict[str, Any]:
-    """Trim TMDB search hits for privacy mode (no raw poster_path fan-out needed)."""
-    from projectionist.connectors.tmdb import TMDBClient
-
-    settings = _settings()
-    poster_size = getattr(settings, "mcp_tmdb_poster_size", "w500") or "w500"
-    backdrop_size = getattr(settings, "mcp_tmdb_backdrop_size", "w1280") or "w1280"
+    """Trim search hits for privacy mode."""
     media = "show" if item.get("media_type") == "tv" or "first_air_date" in item else "movie"
     title = str(item.get("title") or item.get("name") or "")
     year_raw = item.get("release_date") or item.get("first_air_date") or ""
     year = None
     if isinstance(year_raw, str) and len(year_raw) >= 4 and year_raw[:4].isdigit():
         year = int(year_raw[:4])
-    tmdb = TMDBClient("")  # URL helpers only
-    poster = tmdb.poster_url(item.get("poster_path"), size=poster_size)
-    backdrop = tmdb.backdrop_url(item.get("backdrop_path"), size=backdrop_size)
     return {
         "tmdb_id": int(item.get("id") or 0) or None,
         "title": title,
         "year": year,
         "media_type": media,
         "overview": str(item.get("overview") or "")[:480],
-        "vote_average": item.get("vote_average"),
-        "poster_url": poster,
-        "backdrop_url": backdrop,
+        "source_url": str(item.get("source_url") or ""),
     }
 
 
@@ -419,7 +409,7 @@ def discover_missing_titles(
     query: Optional[str] = None,
     limit: int = 12,
 ) -> str:
-    """Privacy-safe TMDB titles missing from the library (real collection gaps).
+    """Privacy-safe titles missing from the library (real collection gaps).
 
     Shares agent find_collection_gaps filters (genres, negatives, years, tv_type,
     query). Returns title/year/media_type/poster CDN URLs with in_library=false.
@@ -428,8 +418,6 @@ def discover_missing_titles(
     from projectionist.library.db import DEFAULT_LENS_ID
 
     settings = _settings()
-    if not settings.tmdb_api_key:
-        return _emit({"error": "TMDB API key is not configured"})
 
     args: dict[str, Any] = {"media_type": media_type}
     if year_from is not None:
@@ -586,19 +574,16 @@ def upcoming_premieres(limit: int = 20) -> str:
 
 @mcp.tool()
 def search_tmdb_proxy(query: str, media_type: Optional[str] = "movie", limit: int = 10) -> str:
-    """Search TMDB when configured (read-only discovery outside the owned library)."""
-    from projectionist.connectors.tmdb import TMDBClient
+    """Search Wikidata for titles outside the owned library (read-only). The name is kept for older clients."""
+    from projectionist.connectors.film_reference import FilmReference
 
-    settings = _settings()
-    if not settings.tmdb_api_key:
-        return _emit({"error": "TMDB API key is not configured"})
-    client = TMDBClient(settings.tmdb_api_key)
+    client = FilmReference()
     capped = max(1, min(int(limit or 10), 25))
     if media_type == "show":
         results = client.search_tv(query)[:capped]
     else:
         results = client.search_movie(query)[:capped]
-    # Always emit trimmed public TMDB fields (CDN posters only, no API key leakage).
+    # Always emit trimmed public fields.
     items = [_public_tmdb_item(dict(item)) for item in results if isinstance(item, dict)]
     return _emit({"items": items, "count": len(items)})
 

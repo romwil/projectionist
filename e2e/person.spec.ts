@@ -7,6 +7,7 @@ const PERSON = {
   name: "Avery Placeholder",
   biography:
     "Avery Placeholder is a performer and filmmaker from a coastal town. They began on stage, moved to film in their twenties, and later directed a run of quiet dramas about families and weather. This biography is long enough to need the More control so the page can show four lines and then expand in place without leaving the page.",
+  biography_url: "https://en.wikipedia.org/wiki/Avery_Placeholder",
   birthday: "1915-05-06",
   deathday: "1985-10-10",
   place_of_birth: "Harbor City",
@@ -133,6 +134,8 @@ test.describe("Person detail", () => {
     await expect(toggle).toHaveText("More");
     await toggle.click();
     await expect(toggle).toHaveText("Less");
+    // Wikipedia's text needs its credit.
+    await expect(page.getByTestId("person-bio-source")).toHaveAttribute("href", PERSON.biography_url);
 
     // Role tabs: only roles with credits (no Writing here).
     await expect(page.getByTestId("person-role-all")).toBeVisible();

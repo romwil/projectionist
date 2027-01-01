@@ -22,6 +22,7 @@ PUBLIC_ART_HOSTS = frozenset(
         "artworks.thetvdb.com",
         "assets.fanart.tv",
         "metadata-static.plex.tv",
+        "static.tvmaze.com",
     }
 )
 

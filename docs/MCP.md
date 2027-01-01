@@ -127,20 +127,20 @@ Without either key, `/mcp` returns **503**. Wrong key → **401**. Logs record `
 | `library_query` / `library_aggregate` / facets / TV helpers | Browse owned inventory |
 | `library_overview_tool` / `library_title_detail` | Compact stats + title detail |
 | `sample_owned_library` | Owned inventory sample (overview + owned library rows with `in_library=true`). **Not** gap discovery — do not treat a sample as “titles we are missing.” Use `discover_missing_titles` for gaps. |
-| `discover_missing_titles` | Real TMDB collection gaps (title, year, media_type, poster CDN, `in_library=false`); shares agent gap filters (`genres`, `without_genres`, `tv_type`, years, query). Shopping list only — never a Live programme. |
+| `discover_missing_titles` | Real collection gaps from Wikidata (title, year, media_type, `in_library=false`); shares agent gap filters (`genres`, `without_genres`, `tv_type`, years, query). Shopping list only — never a Live programme. |
 | `recommend_hidden_gems` | Lower-view owned “hidden gem” browses (full mode) |
 | `suggest_purge_candidates_tool` | Purge candidates |
 | `analyze_watch_patterns` | Overview + in-progress TV |
 | `list_watchlist_pins` | Watchlist snapshot |
 | `upcoming_premieres` | Recently added titles (last 30 days — not theatrical premieres) |
-| `search_tmdb_proxy` | TMDB search when key configured (CDN posters; trimmed fields) |
+| `search_tmdb_proxy` | Title search on Wikidata, no key needed (trimmed fields with `source_url`). The name is kept so saved setups go on working |
 | `list_relations` | Named one-hop `title_relations` (collection / crew / plot_link). Empty = cache not ready |
 | `walk_relations` | Shallow BFS (depth ≤ 2) over the same graph |
 | `titles_by_person` | In-library filmography with a named credit explanation |
 | `find_similar_titles` | Explainable plot neighbors only (`explainable_only=True`) |
 | `live_guide` | Read-only native Live lineup (`live_lineup.json`): now/next, flex vs programme, one-title pool notice. Missing file → `{error: "lineup_missing"}`. No publish, no tuner |
 
-The in-app agent’s `research_title` service combines configured TMDB details
+The in-app agent’s `research_title` service combines Wikidata facts
 with the keyless Wikipedia MediaWiki API and optional OMDb/TVDB sources. It
 returns provenance and does not expose Plex paths or credentials. A future
 read-only MCP `research_title` tool should wrap this same sanitized service;

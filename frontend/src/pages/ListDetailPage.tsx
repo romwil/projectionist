@@ -55,6 +55,7 @@ import {
 import { libraryWatchTo } from "../lib/theaterPlayer.js";
 import { titleDetailPath } from "../lib/titleLinks.js";
 import { toast } from "../lib/toast";
+import Thumb from "../components/Thumb";
 
 type HouseholdPeer = {
   id: string;
@@ -86,7 +87,7 @@ function DetailPosterStack({ list }: { list: CuratedList }) {
         const src = posters[idx];
         return (
           <div className="ld-stack-item" key={idx}>
-            {src ? <img src={src} alt="" /> : <span>{idx === 0 ? initial : ""}</span>}
+            <Thumb src={src}><span>{idx === 0 ? initial : ""}</span></Thumb>
           </div>
         );
       })}
@@ -566,11 +567,9 @@ export default function ListDetailPage({ listId: propListId }: { listId?: string
         </span>
 
         <div className="ld-thumb" aria-hidden="true">
-          {item.poster_url ? (
-            <img src={item.poster_url} alt="" loading="lazy" />
-          ) : (
+          <Thumb src={item.poster_url}>
             <span>{(item.title || "?").charAt(0).toUpperCase()}</span>
-          )}
+          </Thumb>
         </div>
 
         <div className="ld-row-main">

@@ -385,6 +385,15 @@ When the owner runs **Admin → Libraries → Investigate episodes**, Projection
 
 Stills and clips are cached under the data directory for the current job so you can review them. Older job folders are removed when a new job starts.
 
+### Looking things up
+
+The curator, Search beyond, person pages and the weekly collection-gap task ask two free sources. Neither needs a key, and neither is told who asked.
+
+| Source | What leaves this server | When |
+|--------|-------------------------|------|
+| **Wikidata and Wikipedia** (`www.wikidata.org`, `en.wikipedia.org`) | A title, a person's name, a genre or decade, or a public number for one of them | The curator looks something up, someone opens a person's page or searches beyond the collection, or the gap task runs |
+| **TVmaze** (`api.tvmaze.com`, `static.tvmaze.com`) | A series' public number, for its picture. What airs next is read from TVmaze's whole schedule, which names no title | A series outside the library is shown, or the curator is asked what airs soon |
+
 ### Activity counts and the security log
 
 These records stay on this server so you can run it well. None is sent anywhere.
@@ -395,7 +404,7 @@ These records stay on this server so you can run it well. None is sent anywhere.
 
 ### Images
 
-Hub, title, and library search set `poster_url` and `backdrop_url` to `GET /api/library/art/...` when the title is in the library and the server can fetch the image. That URL is same-origin and authenticated. It carries no Plex token and no LAN hostname. The server fetches the bytes: HTTPS from `image.tmdb.org`, `artworks.thetvdb.com`, `assets.fanart.tv`, or `metadata-static.plex.tv`, or from the configured Plex server for a library thumb. The Plex token stays on the server. A title that is not in the library can still carry a public TMDB image URL. Privacy MCP and other payloads keep that same rule: a public TMDB URL, or an empty string. They never include a live `X-Plex-Token`.
+Hub, title, and library search set `poster_url` and `backdrop_url` to `GET /api/library/art/...` when the title is in the library and the server can fetch the image. That URL is same-origin and authenticated. It carries no Plex token and no LAN hostname. The server fetches the bytes: HTTPS from `image.tmdb.org`, `artworks.thetvdb.com`, `assets.fanart.tv`, `static.tvmaze.com`, or `metadata-static.plex.tv`, or from the configured Plex server for a library thumb. The Plex token stays on the server. A title outside the library gets the same kind of address; the server looks for its picture (TVmaze, fanart.tv with a key, or TMDB with a key) only when a browser asks. Search beyond with a TMDB key can still carry a public TMDB image URL. Privacy MCP and other payloads keep that same rule: a public TMDB URL, or an empty string. They never include a live `X-Plex-Token`.
 
 ### Browser-side third parties
 
@@ -422,7 +431,7 @@ MCP lets external AI apps query your library. The key a client presents decides 
 
 ### Privacy mode (default for sharing)
 
-- **Tools:** catalog search and browse, facets, counts, TV progress filters, and TMDB discovery.
+- **Tools:** catalog search and browse, facets, counts, TV progress filters, and looking up titles on Wikidata.
 - **Schema:** titles, years, genres, cast, short overviews, `tmdb_id` / `tvdb_id`, coarse watch state, and TMDB image URLs.
 - **Never includes:** Plex or LAN media URLs, `rating_key`, machine identifiers, household identities, email or avatars, file sizes, raw view times, `in_radarr` / `in_sonarr`, paths, secrets, or write tools.
 

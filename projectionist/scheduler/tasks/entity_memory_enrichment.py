@@ -240,8 +240,8 @@ def _enrich_entity(settings: Settings, db: Database, entity: Dict[str, Any]) -> 
     if entity_type == "person":
         research_person(settings, name=name, tmdb_id=tmdb_id, db=db)
         return True
-    if entity_type == "company" and tmdb_id:
-        research_company(settings, name=name, tmdb_id=tmdb_id, db=db)
+    if entity_type == "company":
+        research_company(settings, name=name, db=db)
         return True
     if entity_type == "title":
         research_title(settings, title=name, tmdb_id=tmdb_id, db=db)

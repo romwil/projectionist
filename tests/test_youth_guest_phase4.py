@@ -234,8 +234,8 @@ class YouthExternalAndScrubTests(unittest.IsolatedAsyncioTestCase):
 
         return ToolRegistry(self.db, self.settings, "default", is_youth=is_youth)
 
-    @mock.patch("projectionist.library.external_search.TMDBClient")
-    async def test_search_tmdb_omits_unrated_for_youth(self, mock_tmdb_cls) -> None:
+    @mock.patch("projectionist.agent.tools.FilmReference")
+    async def test_search_beyond_library_omits_unrated_for_youth(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.search_movie_page.return_value = {
             "total_results": 1,
@@ -254,7 +254,7 @@ class YouthExternalAndScrubTests(unittest.IsolatedAsyncioTestCase):
 
         youth = self._registry(is_youth=True)
         payload = json.loads(
-            await youth.execute("search_tmdb", {"title": "Adult Thriller", "media_type": "movie"})
+            await youth.execute("search_beyond_library", {"title": "Adult Thriller", "media_type": "movie"})
         )
         self.assertEqual(payload["items"], [])
         self.assertEqual(payload["returned"], 0)
@@ -264,15 +264,15 @@ class YouthExternalAndScrubTests(unittest.IsolatedAsyncioTestCase):
 
         adult = self._registry(is_youth=False)
         adult_payload = json.loads(
-            await adult.execute("search_tmdb", {"title": "Adult Thriller", "media_type": "movie"})
+            await adult.execute("search_beyond_library", {"title": "Adult Thriller", "media_type": "movie"})
         )
         self.assertEqual(len(adult_payload["items"]), 1)
         self.assertEqual(adult_payload["items"][0]["title"], "Adult Thriller")
 
-    @mock.patch("projectionist.agent.tools.TMDBClient")
+    @mock.patch("projectionist.agent.tools.FilmReference")
     async def test_recommend_hidden_gems_omits_unrated_for_youth(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.discover_movies.return_value = [
+        mock_tmdb.acclaimed.return_value = [
             {
                 "id": 42,
                 "title": "Hidden Adult Gem",

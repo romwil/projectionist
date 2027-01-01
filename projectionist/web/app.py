@@ -63,7 +63,6 @@ from projectionist.connectors.plex_collections import list_collections as list_p
 from projectionist.connectors.radarr import RadarrClient
 from projectionist.connectors.seerr import SeerrClient
 from projectionist.connectors.sonarr import SonarrClient
-from projectionist.connectors.tmdb import TMDBClient
 from projectionist.library.db import DEFAULT_LENS_ID, InviteConflict
 from projectionist.memory import MemoryAccessError, UserMemoryService
 from projectionist.library.facets import ensure_library_facet_index
@@ -2445,136 +2444,52 @@ def person_resolve(
     )
 
 
-def _person_by_own_number(db, person_id: int, user) -> Dict[str, Any]:
-    """A person page from the library alone: name, photo and the titles owned."""
-    with db.connect() as conn:
-        person = conn.execute(
-            "SELECT id, name, profile_url FROM people WHERE id = ?", (person_id,)
-        ).fetchone()
-    titles = _library_titles_for_person_payload(db, person_id=person_id) if person else []
-    if not titles:
-        raise HTTPException(status_code=404, detail="Person not found")
-    jobs = [str(item.get("department") or "") for item in titles]
-    owned = {(i.get("media_type"), i.get("rating_key") or i.get("title")) for i in titles}
-    payload = {
-        "tmdb_person_id": None,
-        "person_id": person_id,
-        "name": str(person["name"]),
-        "biography": "",
-        "birthday": None,
-        "deathday": None,
-        "place_of_birth": None,
-        "profile_url": str(person["profile_url"] or ""),
-        "known_for_department": max(set(jobs), key=jobs.count),
-        "titles": titles,
-        "returned": len(titles),
-        "filmography_total": None,
-        "library_owned_pct": None,
-        "beyond_count": None,
-        "in_library_count": len(owned),
-    }
-    from projectionist.library.person_member import attach_person_member_context
-
-    attach_person_member_context(db, _settings(), user, payload)
-    return _sanitize_library_payload(payload, user)
-
-
 @app.get("/api/person/{person_ref}")
 def person_detail(
     person_ref: str,
     user=Depends(get_current_user_dep),
 ) -> Dict[str, Any]:
     """``p12`` is our own number for a person. A bare number is an older, TMDB one."""
-    settings = _settings()
+    from projectionist.library.person_beyond import beyond_count
+    from projectionist.library.person_member import attach_person_member_context
+    from projectionist.library.person_reference import filmography_total, find_person, outside_facts
+
     db = _db()
-    own = person_ref[1:] if person_ref.startswith("p") else ""
-    if own.isdigit():
-        return _person_by_own_number(db, int(own), user)
-    if not person_ref.isdigit():
+    person = find_person(db, person_ref)
+    titles = _library_titles_for_person_payload(db, person_id=int(person["id"])) if person else []
+    if not titles:
         raise HTTPException(status_code=404, detail="Person not found")
-    tmdb_person_id = int(person_ref)
-    tmdb_payload: Dict[str, Any] = {}
-    filmography_total: Optional[int] = None
-    beyond_total: Optional[int] = None
-    if settings.tmdb_api_key:
-        try:
-            client = TMDBClient(settings.tmdb_api_key)
-            raw = client.person_details(
-                tmdb_person_id,
-                append_to_response="combined_credits",
-            )
-            if isinstance(raw, dict) and raw.get("id"):
-                tmdb_payload = {
-                    "tmdb_person_id": int(raw.get("id") or tmdb_person_id),
-                    "name": str(raw.get("name") or "").strip(),
-                    "biography": str(raw.get("biography") or "").strip(),
-                    "birthday": str(raw.get("birthday") or "").strip() or None,
-                    "deathday": str(raw.get("deathday") or "").strip() or None,
-                    "place_of_birth": str(raw.get("place_of_birth") or "").strip() or None,
-                    "profile_url": client.profile_url(raw.get("profile_path"), size="w342"),
-                    "known_for_department": str(raw.get("known_for_department") or "").strip(),
-                }
-                filmography_total = TMDBClient.filmography_total_from_combined_credits(raw)
-                from projectionist.library.person_beyond import beyond_count
-
-                beyond_total = beyond_count(
-                    raw.get("combined_credits"),
-                    owned_movies=db.owned_tmdb_ids("movie"),
-                    owned_shows=db.owned_tmdb_ids("show"),
-                )
-        except RuntimeError:
-            tmdb_payload = {}
-
-    titles = _library_titles_for_person_payload(db, tmdb_person_id=tmdb_person_id)
-    if not tmdb_payload and not titles:
-        raise HTTPException(status_code=404, detail="Person not found")
-
-    if not tmdb_payload:
-        # Local-only person known via credits.
-        with db.connect() as conn:
-            local = conn.execute(
-                """
-                SELECT id, name, profile_url FROM people
-                WHERE tmdb_person_id = ?
-                LIMIT 1
-                """,
-                (int(tmdb_person_id),),
-            ).fetchone()
-        tmdb_payload = {
-            "tmdb_person_id": int(tmdb_person_id),
-            "name": str(local["name"] or "Unknown") if local else "Unknown",
-            "biography": "",
-            "birthday": None,
-            "deathday": None,
-            "place_of_birth": None,
-            "profile_url": str(local["profile_url"] or "") if local else "",
-            "known_for_department": "",
-        }
-
-    # Dedupe library titles that appear under multiple credit roles.
-    unique_library = {
-        (item.get("media_type"), item.get("tmdb_id") or item.get("rating_key") or item.get("title"))
-        for item in titles
-    }
-    in_library_count = len(unique_library)
-    library_owned_pct = None
-    if filmography_total and filmography_total > 0:
-        library_owned_pct = min(100, round((in_library_count / filmography_total) * 100))
-
+    facts = outside_facts(db, person)
+    jobs = [str(item.get("department") or "") for item in titles]
+    # A title can list the same person for several jobs.
+    owned = {(i.get("media_type"), i.get("tmdb_id") or i.get("rating_key") or i.get("title")) for i in titles}
+    total = filmography_total(facts)
     payload = {
-        **tmdb_payload,
+        "tmdb_person_id": person["tmdb_person_id"],
+        "person_id": int(person["id"]),
+        "name": str(person["name"]),
+        "biography": str(facts.get("biography") or ""),
+        "biography_url": str(facts.get("source_url") or ""),
+        "birthday": facts.get("birthday") or None,
+        "deathday": facts.get("deathday") or None,
+        "place_of_birth": facts.get("place_of_birth") or None,
+        "profile_url": str(person["profile_url"] or ""),
+        "known_for_department": str(facts.get("known_for_department") or "") or max(set(jobs), key=jobs.count),
         "titles": titles,
         "returned": len(titles),
-        "in_library_count": in_library_count,
-        "filmography_total": filmography_total,
-        "library_owned_pct": library_owned_pct,
-        # Credits TMDB lists that the library does not have. None: TMDB is not
-        # connected, so the page offers no Search beyond.
-        "beyond_count": beyond_total,
+        "in_library_count": len(owned),
+        "filmography_total": total,
+        "library_owned_pct": min(100, round(len(owned) / total * 100)) if total else None,
+        # Credits Wikidata lists that the library does not have. None: nobody to ask about.
+        "beyond_count": beyond_count(
+            facts["combined_credits"],
+            owned_movies=db.owned_tmdb_ids("movie"),
+            owned_shows=db.owned_tmdb_ids("show"),
+        )
+        if facts
+        else None,
     }
-    from projectionist.library.person_member import attach_person_member_context
-
-    attach_person_member_context(db, settings, user, payload)
+    attach_person_member_context(db, _settings(), user, payload)
     return _sanitize_library_payload(payload, user)
 
 

@@ -24,6 +24,7 @@ import {
 import CuratorThinking from "../CuratorThinking";
 import MessageText, { type ConfirmTitleLinkTarget } from "../MessageText";
 import YouthAskButton, { YouthLockMark, youthOwnerName } from "../YouthAskButton";
+import Thumb from "../Thumb";
 
 export type WatchCuratorPanelProps = {
   context: CuratorPanelContext | null;
@@ -303,13 +304,11 @@ export default function WatchCuratorPanel({
                       data-testid="pl-curator-title-card-locked"
                     >
                       <div className="pl-curator-card-poster">
-                        {item.poster_url ? (
-                          <img src={item.poster_url} alt="" loading="lazy" />
-                        ) : (
+                        <Thumb src={item.poster_url}>
                           <span className="material-symbols-outlined" aria-hidden="true">
                             movie
                           </span>
-                        )}
+                        </Thumb>
                       </div>
                       <div className="pl-curator-card-info">
                         <div className="pl-curator-card-title">{cardTitleLabel}</div>
@@ -326,13 +325,11 @@ export default function WatchCuratorPanel({
                 return (
                   <div key={wlKey} className="pl-curator-card" data-testid="pl-curator-title-card">
                     <div className="pl-curator-card-poster">
-                      {item.poster_url ? (
-                        <img src={item.poster_url} alt="" loading="lazy" />
-                      ) : (
+                      <Thumb src={item.poster_url}>
                         <span className="material-symbols-outlined" aria-hidden="true">
                           movie
                         </span>
-                      )}
+                      </Thumb>
                     </div>
                     <div className="pl-curator-card-info">
                       <div className="pl-curator-card-title">

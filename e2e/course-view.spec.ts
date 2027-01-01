@@ -91,6 +91,18 @@ async function setup(page: Page, payload = course()) {
 }
 
 test.describe("Course view", () => {
+  test("a title you don't own shows its letter when it has no picture", async ({ page }) => {
+    const art = "/api/library/art/movie/9000?id_type=outside&kind=poster";
+    await page.route("**/api/library/art/**", (route: Route) => route.fulfill({ status: 404, body: "" }));
+    await setup(
+      page,
+      course({ list_kind: "list", items: [item("a", 0, { in_library: false, rating_key: "", poster_url: art })] }),
+    );
+    await page.goto("/library/shelves/course-1");
+    await expect(page.locator(".ld-thumb")).toHaveText("T");
+    await expect(page.locator(".ld-thumb img")).toHaveCount(0);
+  });
+
   test("modules, notes, progress, Continue, Play and Mark studied", async ({ page }) => {
     const { studied } = await setup(page);
     await page.goto("/library/shelves/course-1");

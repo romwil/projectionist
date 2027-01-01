@@ -95,7 +95,7 @@ class BeyondCreditsTests(unittest.TestCase):
                 {"id": 1, "media_type": "movie", "character": "Lead", "popularity": 5},
                 {"id": 2, "media_type": "movie", "character": "Owned", "popularity": 9},
                 {"id": 3, "media_type": "tv", "character": "Self", "popularity": 50},
-                {"id": 4, "media_type": "tv", "genre_ids": [10767], "popularity": 40},
+                {"id": 4, "media_type": "tv", "genre_ids": [622812], "popularity": 40},
                 {"id": 5, "media_type": "tv", "character": "Captain", "popularity": 8},
             ],
             "crew": [{"id": 1, "media_type": "movie", "job": "Director"}],
@@ -170,7 +170,7 @@ class PersonApiMemberTests(unittest.TestCase):
         )
         number = self.db.list_credits_for_item(item_id)[0]["person_id"]
         with patch.object(self.app_mod, "_settings", return_value=self._settings("tmdb")), patch(
-            "projectionist.connectors.tmdb.TMDBClient", side_effect=AssertionError("asked TMDB")
+            "projectionist.connectors.tmdb.request_json", side_effect=AssertionError("asked TMDB")
         ):
             response = self.client.get(f"/api/person/p{number}")
             self.assertEqual(self.client.get("/api/person/p99999").status_code, 404)
@@ -184,21 +184,19 @@ class PersonApiMemberTests(unittest.TestCase):
         self.assertIsNone(payload["beyond_count"])
         self.assertEqual(payload["start_with"]["rating_key"], "rk-10")
 
-    def test_beyond_needs_tmdb(self) -> None:
-        import projectionist.web.library_routes as library_routes
+    def test_beyond_says_so_when_wikidata_is_away(self) -> None:
+        _movie(self.db, "rk-9", "Title Nine", 909, {"department": "Acting", "character": "A"})
+        self.assertEqual(self.client.get("/api/person/7/beyond").status_code, 503)
 
-        with patch.object(library_routes, "_settings", return_value=self._settings("")):
-            response = self.client.get("/api/person/7/beyond")
-        self.assertEqual(response.status_code, 503)
-
-    @patch("projectionist.connectors.tmdb.TMDBClient")
-    def test_beyond_lists_unowned_credits(self, mock_tmdb_cls) -> None:
+    @patch("projectionist.connectors.film_reference.FilmReference.person_by_tmdb", return_value=70)
+    @patch("projectionist.connectors.film_reference.FilmReference.person_details")
+    def test_beyond_lists_unowned_credits(self, details, _number) -> None:
         import projectionist.web.library_routes as library_routes
 
         _movie(self.db, "rk-9", "Title Nine", 909, {"department": "Acting", "character": "A"})
-        mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.person_details.return_value = {
-            "id": 7,
+        details.return_value = {
+            "id": 70,
+            "wikidata_id": "Q70",
             "name": "Placeholder Person",
             "combined_credits": {
                 "cast": [
@@ -208,8 +206,6 @@ class PersonApiMemberTests(unittest.TestCase):
                 "crew": [],
             },
         }
-        mock_tmdb.poster_url.return_value = ""
-        mock_tmdb.backdrop_url.return_value = ""
         with patch.object(library_routes, "_settings", return_value=self._settings("tmdb")):
             response = self.client.get("/api/person/7/beyond")
         self.assertEqual(response.status_code, 200)

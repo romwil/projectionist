@@ -71,11 +71,9 @@ class ResearchToolsMixin:
 
     async def _tool_research_company(self, args: Mapping[str, Any]) -> str:
         name = str(args.get("name") or "").strip()
-        try:
-            tmdb_id = int(args["tmdb_id"])
-        except (KeyError, TypeError, ValueError):
-            return json.dumps({"error": "Provide a company name and integer tmdb_id"})
-        result = research_company(self.settings, name=name, tmdb_id=tmdb_id, db=self.db)
+        if not name:
+            return json.dumps({"error": "Provide a company name"})
+        result = research_company(self.settings, name=name, db=self.db)
         self._note_research_activity(result)
         return json.dumps(result)
 

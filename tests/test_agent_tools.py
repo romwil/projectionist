@@ -162,7 +162,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             "titles_by_person",
             "query_tv_episodes",
             "summarize_tv_progress",
-            "search_tmdb",
+            "search_beyond_library",
             "set_recommendation_reasons",
             "get_title_detail",
             "explore_genre",
@@ -302,14 +302,6 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("critique", critique)
             curated = json.loads(await registry.execute("curate_watchlist", {}))
             self.assertIn("remove_suggestions", curated)
-
-    async def test_upcoming_premieres_without_tmdb_key(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            registry = ToolRegistry(db, Settings(), DEFAULT_LENS_ID)
-            result = await registry.execute("upcoming_premieres", {})
-            payload = json.loads(result)
-            self.assertIn("error", payload)
 
     async def test_query_library_attaches_facet_matches(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -483,7 +475,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             prompt = build_system_prompt(db, lens_id=DEFAULT_LENS_ID)
             self.assertIn("Library inventory", prompt)
             self.assertIn("query_library", prompt)
-            self.assertIn("search_tmdb", prompt)
+            self.assertIn("search_beyond_library", prompt)
             self.assertIn("Query cookbook", prompt)
 
     def test_system_prompt_includes_persona_and_lens(self) -> None:
@@ -767,7 +759,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertGreaterEqual(item["sittings_observed"], 1)
             self.assertEqual(item["play_sessions"], item["sittings_observed"])
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_items_include_tmdb_id(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_movies.return_value = []
@@ -790,7 +782,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["items"][0]["tmdb_id"], 603)
             self.assertEqual(payload["items"][0]["title"], "The Matrix")
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_excludes_owned_tmdb_id(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_movies.return_value = []
@@ -830,7 +822,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(registry.cards), 1)
             self.assertEqual(registry.cards[0].tmdb_id, 604)
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_excludes_queued_tmdb_id(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_movies.return_value = []
@@ -920,10 +912,10 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(registry.cards), 1)
             self.assertEqual(registry.cards[0].tmdb_id, 2)
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_recommend_hidden_gems_excludes_owned_tmdb_id(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
-        mock_tmdb.discover_movies.return_value = [
+        mock_tmdb.acclaimed.return_value = [
             {
                 "id": 603,
                 "title": "The Matrix",
@@ -958,8 +950,8 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(registry.cards), 1)
             self.assertEqual(registry.cards[0].tmdb_id, 27205)
 
-    @patch("projectionist.library.external_search.TMDBClient")
-    async def test_search_tmdb_omits_owned_from_cards_but_reports_in_library(self, mock_tmdb_cls) -> None:
+    @patch("projectionist.agent.tools.FilmReference")
+    async def test_search_beyond_library_omits_owned_from_cards_but_reports_in_library(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.search_movie_page.return_value = {
             "total_results": 2,
@@ -995,7 +987,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             )
             registry = ToolRegistry(db, Settings(tmdb_api_key="test-key"), DEFAULT_LENS_ID)
             result = await registry.execute(
-                "search_tmdb",
+                "search_beyond_library",
                 {"title": "The Matrix", "media_type": "movie"},
             )
             payload = json.loads(result)
@@ -1005,7 +997,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(registry.cards), 1)
             self.assertEqual(registry.cards[0].tmdb_id, 604)
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_explore_genre_include_missing_only_attaches_gap_cards(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_movies.return_value = [{"id": 878, "name": "Science Fiction"}]
@@ -1089,8 +1081,8 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
         ranked = _rank_tmdb_search_results(results, year=1995, title="Hardware")
         self.assertEqual(ranked, [])
 
-    @patch("projectionist.library.external_search.TMDBClient")
-    async def test_search_tmdb_movie_returns_structured_matches(self, mock_tmdb_cls) -> None:
+    @patch("projectionist.agent.tools.FilmReference")
+    async def test_search_beyond_library_movie_returns_structured_matches(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.search_movie_page.return_value = {
             "total_results": 42,
@@ -1118,7 +1110,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             db = Database(Path(tmp) / "test.db")
             registry = ToolRegistry(db, Settings(tmdb_api_key="test-key"), DEFAULT_LENS_ID)
             result = await registry.execute(
-                "search_tmdb",
+                "search_beyond_library",
                 {"title": "The Matrix", "media_type": "movie", "year": 1999},
             )
             payload = json.loads(result)
@@ -1136,8 +1128,8 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(registry.cards[0].recommendation_reason, "")
             self.assertNotIn("recommendation_reason", payload["items"][0])
 
-    @patch("projectionist.library.external_search.TMDBClient")
-    async def test_search_tmdb_year_does_not_expand_ambiguous_title(self, mock_tmdb_cls) -> None:
+    @patch("projectionist.agent.tools.FilmReference")
+    async def test_search_beyond_library_year_does_not_expand_ambiguous_title(self, mock_tmdb_cls) -> None:
         """Mandy + year=2018 must pin Cosmatos 2018, not every same-name hit."""
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.search_movie_page.return_value = {
@@ -1173,7 +1165,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             db = Database(Path(tmp) / "test.db")
             registry = ToolRegistry(db, Settings(tmdb_api_key="test-key"), DEFAULT_LENS_ID)
             result = await registry.execute(
-                "search_tmdb",
+                "search_beyond_library",
                 {
                     "title": "Mandy",
                     "media_type": "movie",
@@ -1190,8 +1182,8 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(registry.cards[0].year, 2018)
             self.assertIn("Cosmic neon", registry.cards[0].recommendation_reason)
 
-    @patch("projectionist.library.external_search.TMDBClient")
-    async def test_search_tmdb_by_tmdb_id_pins_exact_work(self, mock_tmdb_cls) -> None:
+    @patch("projectionist.agent.tools.FilmReference")
+    async def test_search_beyond_library_by_tmdb_id_pins_exact_work(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.movie_details.return_value = {
             "id": 460885,
@@ -1208,7 +1200,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             db = Database(Path(tmp) / "test.db")
             registry = ToolRegistry(db, Settings(tmdb_api_key="test-key"), DEFAULT_LENS_ID)
             result = await registry.execute(
-                "search_tmdb",
+                "search_beyond_library",
                 {"tmdb_id": 460885, "media_type": "movie", "reason": "Panos Cosmatos fever dream"},
             )
             payload = json.loads(result)
@@ -1223,8 +1215,8 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(registry.cards[0].title, "Mandy")
             self.assertEqual(registry.cards[0].year, 2018)
 
-    @patch("projectionist.library.external_search.TMDBClient")
-    async def test_search_tmdb_title_only_may_return_multiple_same_name(self, mock_tmdb_cls) -> None:
+    @patch("projectionist.agent.tools.FilmReference")
+    async def test_search_beyond_library_title_only_may_return_multiple_same_name(self, mock_tmdb_cls) -> None:
         """Without year/tmdb_id, disambiguation candidates are still allowed."""
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.search_movie_page.return_value = {
@@ -1242,7 +1234,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             db = Database(Path(tmp) / "test.db")
             registry = ToolRegistry(db, Settings(tmdb_api_key="test-key"), DEFAULT_LENS_ID)
             result = await registry.execute(
-                "search_tmdb",
+                "search_beyond_library",
                 {"title": "Mandy", "media_type": "movie"},
             )
             payload = json.loads(result)
@@ -1250,8 +1242,8 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(registry.cards), 3)
             self.assertEqual({c.tmdb_id for c in registry.cards}, {460885, 111, 222})
 
-    @patch("projectionist.library.external_search.TMDBClient")
-    async def test_search_tmdb_accepts_curator_reason(self, mock_tmdb_cls) -> None:
+    @patch("projectionist.agent.tools.FilmReference")
+    async def test_search_beyond_library_accepts_curator_reason(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.search_movie_page.return_value = {
             "total_results": 1,
@@ -1272,7 +1264,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             db = Database(Path(tmp) / "test.db")
             registry = ToolRegistry(db, Settings(tmdb_api_key="test-key"), DEFAULT_LENS_ID)
             result = await registry.execute(
-                "search_tmdb",
+                "search_beyond_library",
                 {
                     "title": "The Matrix",
                     "media_type": "movie",
@@ -1289,7 +1281,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
                 "Mind-bending sci-fi that fits your unwatched cyberpunk streak",
             )
 
-    @patch("projectionist.library.external_search.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_set_recommendation_reasons_updates_cards(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.search_movie_page.return_value = {
@@ -1310,7 +1302,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db = Database(Path(tmp) / "test.db")
             registry = ToolRegistry(db, Settings(tmdb_api_key="test-key"), DEFAULT_LENS_ID)
-            await registry.execute("search_tmdb", {"title": "The Matrix", "media_type": "movie"})
+            await registry.execute("search_beyond_library", {"title": "The Matrix", "media_type": "movie"})
             self.assertEqual(registry.cards[0].recommendation_reason, "")
             result = await registry.execute(
                 "set_recommendation_reasons",
@@ -1325,8 +1317,8 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["updated"], 1)
             self.assertEqual(registry.cards[0].recommendation_reason, "British Quatermass energy")
 
-    @patch("projectionist.library.external_search.TMDBClient")
-    async def test_search_tmdb_show_enriches_tvdb_id(self, mock_tmdb_cls) -> None:
+    @patch("projectionist.agent.tools.FilmReference")
+    async def test_search_beyond_library_show_enriches_tvdb_id(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.search_tv_page.return_value = {
             "total_results": 1,
@@ -1348,7 +1340,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             db = Database(Path(tmp) / "test.db")
             registry = ToolRegistry(db, Settings(tmdb_api_key="test-key"), DEFAULT_LENS_ID)
             result = await registry.execute(
-                "search_tmdb",
+                "search_beyond_library",
                 {"title": "The Wire", "media_type": "show"},
             )
             payload = json.loads(result)
@@ -1357,20 +1349,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["items"][0]["tvdb_id"], 79126)
             self.assertEqual(payload["items"][0]["title"], "The Wire")
 
-    @patch("projectionist.agent.tools.TMDBClient")
-    async def test_search_tmdb_requires_api_key(self, mock_tmdb_cls) -> None:
-        del mock_tmdb_cls
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "test.db")
-            registry = ToolRegistry(db, Settings(), DEFAULT_LENS_ID)
-            result = await registry.execute(
-                "search_tmdb",
-                {"title": "Obscure Film", "media_type": "movie"},
-            )
-            payload = json.loads(result)
-            self.assertIn("error", payload)
-
-    @patch("projectionist.library.titles.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_get_title_detail_tool_returns_tmdb_id(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.movie_details.return_value = {
@@ -1390,7 +1369,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["title"], "The Matrix")
             self.assertNotIn("error", payload)
 
-    @patch("projectionist.library.titles.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_get_title_detail_tool_reports_missing_metadata(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.movie_details.side_effect = RuntimeError("HTTP 404")
@@ -1654,7 +1633,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             gaps["function"]["parameters"]["properties"],
         )
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_unresolved_keywords(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_movies.return_value = []
@@ -1675,7 +1654,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(payload.get("stop_retrying"))
             mock_tmdb.discover_movies.assert_not_called()
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_partial_keywords_use_or(self, mock_tmdb_cls) -> None:
         """Resolved keywords proceed (OR'd); unresolved theme words do not fail the whole call."""
         mock_tmdb = mock_tmdb_cls.return_value
@@ -1708,7 +1687,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(call_kwargs.get("with_keywords"), "818")
             self.assertIn("anthropology jargon", payload.get("keywords_unresolved") or [])
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_tv_passes_keywords(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_tv.return_value = [{"id": 99, "name": "Documentary"}]
@@ -1747,7 +1726,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(mock_tmdb.discover_tv.call_args.kwargs.get("with_keywords"), "100")
             self.assertEqual(payload["returned"], 1)
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_query_and_company_for_bbc_docs(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_tv.return_value = [{"id": 99, "name": "Documentary"}]
@@ -1795,7 +1774,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["items"][0]["title"], "Human Planet")
             self.assertEqual(payload["companies_resolved"][0]["id"], 3324)
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_promotes_bbc_keyword_to_company(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_tv.return_value = [{"id": 99, "name": "Documentary"}]
@@ -1834,7 +1813,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(mock_tmdb.discover_tv.call_args.kwargs.get("with_companies"), "3324")
             self.assertEqual(payload["companies_resolved"][0]["id"], 3324)
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_genre_alias_science(self, mock_tmdb_cls) -> None:
         """Science alias resolves to Science Fiction instead of empty+stop_retrying."""
         mock_tmdb = mock_tmdb_cls.return_value
@@ -1869,7 +1848,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(payload.get("stop_retrying"))
             self.assertEqual(payload["genres_resolved"][0]["name"], "Science Fiction")
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_query_applies_year_range(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_tv.return_value = [{"id": 36, "name": "History"}]
@@ -1917,7 +1896,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["returned"], 1)
             self.assertEqual(payload["items"][0]["title"], "Recent History")
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_tv_type_and_without_genres(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_tv.return_value = [
@@ -1961,7 +1940,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(kwargs.get("with_genres"), "36")
             self.assertEqual(payload["returned"], 1)
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_empty_themed_fails_closed(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_tv.return_value = [{"id": 36, "name": "History"}]
@@ -1989,7 +1968,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             # Honest empty — no second pass that invents History/miniseries identity.
             self.assertEqual(mock_tmdb.discover_tv.call_count, 1)
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_unresolved_genre_not_rescued_by_pack(
         self, mock_tmdb_cls
     ) -> None:
@@ -2020,7 +1999,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             mock_tmdb.discover_tv.assert_not_called()
             mock_tmdb.search_keywords.assert_not_called()
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_empty_does_not_inject_genre_identity(
         self, mock_tmdb_cls
     ) -> None:
@@ -2047,7 +2026,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(kwargs.get("with_genres"))
             self.assertFalse(kwargs.get("with_type"))
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_history_miniseries_nl_uses_discover(
         self, mock_tmdb_cls
     ) -> None:
@@ -2158,7 +2137,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("True Crime Serial", titles)
             self.assertFalse(payload.get("stop_retrying"))
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_find_collection_gaps_tv_type_with_query_still_discovers(
         self, mock_tmdb_cls
     ) -> None:
@@ -2205,7 +2184,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(payload["items"][0]["tmdb_id"], 87108)
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_explore_genre_passes_tv_type_and_without_genres(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_tv.return_value = [
@@ -2233,7 +2212,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(kwargs.get("with_type"), "2")
             self.assertEqual(kwargs.get("without_genres"), "10765")
 
-    @patch("projectionist.agent.tools.TMDBClient")
+    @patch("projectionist.agent.tools.FilmReference")
     async def test_explore_genre_unresolved_does_not_discover(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.genre_list_tv.return_value = [{"id": 18, "name": "Drama"}]
@@ -2257,8 +2236,8 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             mock_tmdb.discover_tv.assert_not_called()
             self.assertEqual(payload.get("returned_missing"), 0)
 
-    @patch("projectionist.library.external_search.TMDBClient")
-    async def test_search_tmdb_mismatched_pinned_id_falls_back_to_title(self, mock_tmdb_cls) -> None:
+    @patch("projectionist.agent.tools.FilmReference")
+    async def test_search_beyond_library_mismatched_pinned_id_falls_back_to_title(self, mock_tmdb_cls) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.movie_details.return_value = {
             "id": 11,
@@ -2283,7 +2262,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             db = Database(Path(tmp) / "test.db")
             registry = ToolRegistry(db, Settings(tmdb_api_key="test-key"), DEFAULT_LENS_ID)
             result = await registry.execute(
-                "search_tmdb",
+                "search_beyond_library",
                 {"media_type": "movie", "title": "The Matrix", "tmdb_id": 11, "year": 1999},
             )
             payload = json.loads(result)
@@ -2293,9 +2272,9 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["items"][0]["title"], "The Matrix")
             mock_tmdb.search_movie_page.assert_called_once()
 
-    @patch("projectionist.library.external_search.TMDBClient")
-    async def test_search_tmdb_replaces_prior_gap_discussed_cards(self, mock_tmdb_cls) -> None:
-        """Targeted search_tmdb must not leave earlier discover junk on the rail."""
+    @patch("projectionist.agent.tools.FilmReference")
+    async def test_search_beyond_library_replaces_prior_gap_discussed_cards(self, mock_tmdb_cls) -> None:
+        """Targeted search_beyond_library must not leave earlier discover junk on the rail."""
         from projectionist.models.schemas import TitleCard
 
         mock_tmdb = mock_tmdb_cls.return_value
@@ -2321,7 +2300,7 @@ class ToolRegistryTests(unittest.IsolatedAsyncioTestCase):
                 TitleCard(media_type="movie", title="Lord of Illusions", year=1995, tmdb_id=9991)
             )
             result = await registry.execute(
-                "search_tmdb",
+                "search_beyond_library",
                 {"media_type": "movie", "title": "Hardware", "year": 1990},
             )
             payload = json.loads(result)

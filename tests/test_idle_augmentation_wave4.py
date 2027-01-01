@@ -7,6 +7,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from unittest.mock import AsyncMock, patch
 
 from projectionist.config_store import Settings
@@ -189,6 +190,37 @@ class PlotNeighborsStagingTests(unittest.TestCase):
         self.assertEqual(result.get("demand_prioritized"), 1)
         self.assertEqual(result.get("stage_direct_commits"), 0)
         self.assertGreaterEqual(int(result.get("seeds") or 0), 1)
+
+
+class DirectorGapTests(unittest.TestCase):
+    def test_gaps_come_from_who_the_director_really_is_without_a_key(self) -> None:
+        from projectionist.connectors.film_reference import FilmReference
+        from projectionist.scheduler.tasks import gap_analysis
+
+        with tempfile.TemporaryDirectory() as folder:
+            db = Database(Path(folder) / "gaps.db")
+            for number in (1, 2):
+                db.upsert_library_item({
+                    "rating_key": f"k{number}", "media_type": "movie", "title": f"Film {number}", "tmdb_id": number,
+                    "directors": ["Pat Example"],
+                    "structured_credits": [{"tmdb_person_id": 5, "name": "Pat Example", "department": "Directing", "job": "Director"}],
+                })
+            works = [
+                {"id": 1, "media_type": "movie", "title": "Film 1", "release_date": "1950", "job": "Director"},
+                {"id": 3, "media_type": "movie", "title": "Film 3", "release_date": "1952", "job": "Director"},
+                {"id": 4, "media_type": "movie", "title": "Film 4", "release_date": "1953", "job": "Writer"},
+                {"id": 5, "media_type": "tv", "name": "Series", "job": "Director"},
+            ]
+            facts = {"id": 9, "wikidata_id": "Q9", "name": "Pat Example", "combined_credits": {"cast": [], "crew": works}}
+            with patch.object(FilmReference, "person_by_tmdb", return_value=9), patch.object(
+                FilmReference, "person_details", return_value=facts
+            ):
+                stats = asyncio.run(gap_analysis.run(db, Settings(), lambda: False))
+            self.assertEqual(stats["directors_analyzed"], 1)
+            with db.connect() as conn:
+                kept = json.loads(conn.execute("SELECT results_json FROM cached_gap_analysis").fetchone()[0])
+            self.assertEqual(kept[0]["missing"], [{"tmdb_id": 3, "title": "Film 3", "year": "1952"}])
+            db.close()
 
 
 class MetadataAndSynopsisStagingTests(unittest.TestCase):

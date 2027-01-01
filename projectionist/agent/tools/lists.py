@@ -152,15 +152,14 @@ class ListsToolsMixin:
                 None,
             )
 
-        # Not in library (gap item): resolve canonical tmdb_id via TMDB when configured.
-        tmdb_key = str(getattr(self.settings, "tmdb_api_key", "") or "").strip()
+        # Not in library (gap item): find its number on Wikidata.
         resolved_tmdb = raw_tmdb
         resolved_tvdb = raw_tvdb
-        if tmdb_key and resolved_tmdb is None:
+        if resolved_tmdb is None:
             try:
-                from projectionist.connectors.tmdb import TMDBClient
+                from projectionist.connectors.film_reference import FilmReference
 
-                client = TMDBClient(tmdb_key, timeout=8)
+                client = FilmReference(timeout=8)
                 results = (
                     client.search_tv(title)
                     if media_type == "show"
@@ -172,8 +171,6 @@ class ListsToolsMixin:
                     if _norm_title(cand_title) == norm_wanted:
                         best = cand
                         break
-                if best is None and results:
-                    best = results[0]
                 if best and _parse_pos_int(best.get("id")) is not None:
                     resolved_tmdb = _parse_pos_int(best.get("id"))
                     # Discard unverified LLM tvdb_id guess when TMDB resolved the gap cleanly;

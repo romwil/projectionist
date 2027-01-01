@@ -159,14 +159,16 @@ class ExternalSearchApiTests(unittest.TestCase):
         self.assertTrue(by_id[603]["in_library"])  # owned
         self.assertFalse(by_id[604]["in_library"])  # not owned
 
-    def test_tmdb_not_configured_returns_clear_non_leaky_error(self) -> None:
+    def test_without_a_tmdb_key_wikidata_answers(self) -> None:
         self._write_settings(tmdb=False)
-        resp = self.client.get("/api/search/external", params={"q": "the matrix"})
-        self.assertEqual(resp.status_code, 503, resp.text)
-        detail = resp.json()["detail"]
-        self.assertNotIn("TMDB", detail)
-        self.assertNotIn("api", detail.lower())
-        self.assertIn("beyond the collection", detail.lower())
+        film = {"id": 7, "title": "Example Film", "release_date": "1949", "overview": "", "fame": 1, "awards": 0}
+        with patch(
+            "projectionist.connectors.film_reference.FilmReference.search_movie_page",
+            return_value={"results": [film], "total_results": 1},
+        ):
+            resp = self.client.get("/api/search/external", params={"q": "Example Film"})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json()["items"][0]["title"], "Example Film")
 
     def test_empty_query_rejected(self) -> None:
         resp = self.client.get("/api/search/external", params={"q": "   "})

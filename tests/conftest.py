@@ -30,6 +30,20 @@ class _QuietTemporaryDirectory(_OrigTemporaryDirectory):
 
 tempfile.TemporaryDirectory = _QuietTemporaryDirectory
 
+from projectionist.connectors import film_reference, tvmaze
+
+
+def _no_wikidata(url, **_):
+    raise RuntimeError("Tests don't ask Wikidata, Wikipedia or TVmaze")
+
+
+@pytest.fixture(autouse=True)
+def _film_reference_stays_offline(monkeypatch):
+    for source in (film_reference, tvmaze):
+        source.forget()
+        monkeypatch.setattr(source, "request_json", _no_wikidata)
+
+
 from projectionist.agent.tools import ToolRegistry
 from projectionist.config_store import Settings
 from projectionist.library.db import DEFAULT_LENS_ID, Database

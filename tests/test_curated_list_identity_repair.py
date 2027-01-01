@@ -49,8 +49,8 @@ class CuratorListIdentityTests(unittest.TestCase):
 
     def test_create_list_heals_swapped_tmdb_in_tvdb_and_resolves_gap_via_tmdb(self) -> None:
         class _FakeTMDB:
-            def __init__(self, api_key: str, timeout: int = 8) -> None:
-                del api_key, timeout
+            def __init__(self, *_args: object, **_kwargs: object) -> None:
+                pass
 
             def search_tv(self, query: str):
                 if "top chef" in query.lower():
@@ -63,7 +63,7 @@ class CuratorListIdentityTests(unittest.TestCase):
                 return {}
 
         registry = ToolRegistry(self.db, self.settings, "general")
-        with patch("projectionist.connectors.tmdb.TMDBClient", _FakeTMDB):
+        with patch("projectionist.connectors.film_reference.FilmReference", _FakeTMDB):
             raw = asyncio.run(
                 registry.execute(
                     "create_list",
@@ -114,8 +114,8 @@ class CuratorListIdentityTests(unittest.TestCase):
             )
 
         class _FakeTMDB:
-            def __init__(self, api_key: str, timeout: int = 8) -> None:
-                del api_key, timeout
+            def __init__(self, *_args: object, **_kwargs: object) -> None:
+                pass
 
             def search_tv(self, query: str):
                 if "top chef" in query.lower():
@@ -125,7 +125,7 @@ class CuratorListIdentityTests(unittest.TestCase):
             def tv_details(self, tmdb_id: int):
                 return {"id": tmdb_id, "external_ids": {"tvdb_id": 79313}}
 
-        with patch("projectionist.connectors.tmdb.TMDBClient", _FakeTMDB):
+        with patch("projectionist.connectors.film_reference.FilmReference", _FakeTMDB):
             summary = repair_curated_list_items(self.db, self.settings, use_tmdb=True)
         self.assertEqual(summary["library_repaired"], 1)
         self.assertEqual(summary["tmdb_repaired"], 1)

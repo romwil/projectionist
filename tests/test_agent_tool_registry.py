@@ -32,7 +32,7 @@ class AgentToolRegistryCarveTests(unittest.TestCase):
         import projectionist.agent.tools as tools
 
         for name in (
-            "TMDBClient",
+            "FilmReference",
             "RadarrClient",
             "SonarrClient",
             "SeerrClient",

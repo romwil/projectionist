@@ -82,7 +82,7 @@ class UsContentRatingTests(unittest.TestCase):
 
 class TitleDetailTrailerTests(unittest.TestCase):
     @patch("projectionist.library.titles.cached_machine_identifier", return_value="machine-xyz")
-    @patch("projectionist.library.titles.TMDBClient")
+    @patch("projectionist.library.external_search.TMDBClient")
     def test_detail_includes_trailer_and_plex_url(self, mock_tmdb_cls, _mock_machine) -> None:
         mock_tmdb = mock_tmdb_cls.return_value
         mock_tmdb.movie_details.return_value = {
@@ -102,8 +102,8 @@ class TitleDetailTrailerTests(unittest.TestCase):
         }
         mock_tmdb.poster_url.return_value = "https://img/p.jpg"
         mock_tmdb.backdrop_url.return_value = "https://img/b.jpg"
-        mock_tmdb_cls.youtube_trailer_key.return_value = "m8e-LF8Z4Cw"
-        mock_tmdb_cls.us_content_rating.return_value = "R"
+        mock_tmdb.youtube_trailer_key.return_value = "m8e-LF8Z4Cw"
+        mock_tmdb.us_content_rating.return_value = "R"
 
         settings = MagicMock()
         settings.tmdb_api_key = "tmdb"
@@ -133,7 +133,7 @@ class TitleDetailTrailerTests(unittest.TestCase):
             self.assertIn("rk-1", detail.plex_watch_url)
 
     @patch("projectionist.library.titles.cached_machine_identifier", return_value="")
-    @patch("projectionist.library.titles.TMDBClient")
+    @patch("projectionist.library.external_search.TMDBClient")
     def test_detail_keeps_plex_content_rating_without_enrichment(
         self, mock_tmdb_cls, _mock_machine
     ) -> None:
@@ -176,7 +176,7 @@ class TitleDetailTrailerTests(unittest.TestCase):
 class TitleDetailHotPathTests(unittest.TestCase):
     @patch("projectionist.preferences.purge._build_candidates")
     @patch("projectionist.library.titles.cached_machine_identifier", return_value="machine-xyz")
-    @patch("projectionist.library.titles.TMDBClient")
+    @patch("projectionist.library.external_search.TMDBClient")
     def test_enrich_false_skips_external_calls(
         self, mock_tmdb_cls, mock_machine, mock_purge_build
     ) -> None:
@@ -214,7 +214,7 @@ class TitleDetailHotPathTests(unittest.TestCase):
     @patch("projectionist.preferences.purge._build_candidates")
     @patch("projectionist.library.titles.FanartClient")
     @patch("projectionist.library.titles.cached_machine_identifier", return_value="")
-    @patch("projectionist.library.titles.TMDBClient")
+    @patch("projectionist.library.external_search.TMDBClient")
     def test_enrich_true_never_calls_purge_scoring(
         self, mock_tmdb_cls, _mock_machine, _mock_fanart, mock_purge_build
     ) -> None:
@@ -232,7 +232,7 @@ class TitleDetailHotPathTests(unittest.TestCase):
         }
         mock_tmdb.poster_url.return_value = "https://img/p.jpg"
         mock_tmdb.backdrop_url.return_value = "https://img/b.jpg"
-        mock_tmdb_cls.youtube_trailer_key.return_value = ""
+        mock_tmdb.youtube_trailer_key.return_value = ""
 
         settings = MagicMock()
         settings.tmdb_api_key = "tmdb"
