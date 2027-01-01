@@ -59,7 +59,6 @@ class LlmLoglineAugmentation(KinshipMissAugmentationTask):
             part
             for part in [
                 str(row["summary"] or "").strip() if "summary" in keys else "",
-                str(row["tmdb_overview"] or "").strip() if "tmdb_overview" in keys else "",
             ]
             if part
         )
@@ -186,7 +185,6 @@ async def run(
             part
             for part in [
                 str(row["summary"] or "").strip(),
-                str(row["tmdb_overview"] or "").strip(),
                 str(row["tagline"] or "").strip(),
             ]
             if part

@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
+from projectionist.member_names import greeting_name
 from projectionist.mail.kit.build import year_in_review_email
 from projectionist.notifications.service import deliver_notification, user_wants_channel
 from projectionist.year_in_review.snapshot import build_reel_for_user, get_snapshot, mark_notified
@@ -150,7 +151,7 @@ def deliver_year_in_review(
         if snap.get("status") == "empty":
             skipped_empty += 1
             continue
-        preferred = str(user.get("preferred_name") or user.get("display_name") or "there").strip()
+        preferred = greeting_name(user) or "there"
         path = f"/year-in-review/{int(year)}"
         if status_hint == "tease":
             title = f"Your {year} reel is almost ready"

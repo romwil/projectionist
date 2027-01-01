@@ -201,7 +201,7 @@ def _movie_program_from_row(row: sqlite3.Row) -> Optional[Dict[str, Any]]:
     if duration < _MIN_DURATION_MS:
         return None
     overview = ""
-    for col in ("overview", "summary", "tmdb_overview", "llm_logline"):
+    for col in ("overview", "summary", "llm_logline"):
         if col in keys and row[col]:
             overview = str(row[col]).strip()
             break
@@ -358,7 +358,7 @@ def _filtered_shows(conn: sqlite3.Connection, recipe: ChannelRecipe) -> List[Dic
         if motif_terms:
             hay = " ".join(
                 str(row[c] or "")
-                for c in ("title", "genres", "keywords", "tmdb_overview", "llm_logline")
+                for c in ("title", "genres", "keywords", "summary", "llm_logline")
                 if c in keys
             ).casefold()
             if not any(t in hay for t in motif_terms):
@@ -556,7 +556,7 @@ def _score_library_row(
     directors_text = str(row["directors"] or "").casefold() if "directors" in keys else ""
     overview_text = " ".join(
         str(row[c] or "")
-        for c in ("tmdb_overview", "llm_logline", "collection_name", "tagline")
+        for c in ("summary", "llm_logline", "collection_name", "tagline")
         if c in keys
     ).casefold()
 

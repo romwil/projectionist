@@ -222,6 +222,21 @@ def member_since(db: Any, *, user_id: str) -> Optional[float]:
     return stamp if stamp > 0 else None
 
 
+def year_numbers(db: Any, *, user_id: str, year: int) -> Dict[str, Any]:
+    rollup = build_year_rollup(db, user_id=user_id, year=year)
+    genres = _combined_genre_counts(rollup)
+    return {
+        "year": year,
+        "films": int(rollup.unique_movies or rollup.movie_completions or 0),
+        "episodes": int(rollup.unique_episodes or rollup.episode_completions or 0),
+        "hours": round(int(rollup.catalog_minutes or 0) / 60.0, 1),
+        "top_genre": genres.most_common(1)[0][0] if genres else None,
+        "longest_streak_days": _longest_streak_days(
+            _year_completion_times(db, user_id=user_id, year=year)
+        ),
+    }
+
+
 def build_profile_summary(
     db: Any,
     settings: Settings,
@@ -232,24 +247,8 @@ def build_profile_summary(
     user_id = str(getattr(user, "id", "") or "")
     is_youth = bool(getattr(user, "is_youth", False))
     year = _utc_year(now)
-    rollup = build_year_rollup(db, user_id=user_id, year=year)
-    genres = _combined_genre_counts(rollup)
-    top_genre = None
-    if genres:
-        name, _count = genres.most_common(1)[0]
-        top_genre = name
-    hours = round(int(rollup.catalog_minutes or 0) / 60.0, 1)
-    films = int(rollup.unique_movies or rollup.movie_completions or 0)
-    episodes = int(rollup.unique_episodes or rollup.episode_completions or 0)
     payload: Dict[str, Any] = {
-        "year": year,
-        "films": films,
-        "episodes": episodes,
-        "hours": hours,
-        "top_genre": top_genre,
-        "longest_streak_days": _longest_streak_days(
-            _year_completion_times(db, user_id=user_id, year=year)
-        ),
+        **year_numbers(db, user_id=user_id, year=year),
         "recent_titles": recent_titles(
             db, user_id=user_id, user=user, settings=settings, now=now
         ),

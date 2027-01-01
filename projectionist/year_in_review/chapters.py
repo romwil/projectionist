@@ -104,13 +104,14 @@ def _hero_from_rollup(rollup: YearRollup) -> Dict[str, str]:
 def build_overture(rollup: YearRollup, ctx: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if rollup.completion_count <= 0:
         return None
-    name = str(ctx.get("display_name") or "friend").strip() or "friend"
+    name = str(ctx.get("display_name") or "").strip()
+    opening = f"{name}, this" if name else "This"
     year = rollup.year
     return _chapter(
         id="overture",
         kind="overture",
         title=f"Your {year}",
-        body=f"{name}, this is the year on your screen — the finishes we can put on you, not the household.",
+        body=f"{opening} is the year on your screen — the finishes we can put on you, not the household.",
         hero=_hero_from_rollup(rollup),
         duration_ms=6000,
     )
@@ -151,7 +152,7 @@ def build_movie_genre(rollup: YearRollup, ctx: Dict[str, Any]) -> Optional[Dict[
     if not ranked:
         return None
     top = ranked[0]
-    body = f"Your movie year was {top['name']} — {top['count']} finish{'es' if top['count'] != 1 else ''}."
+    body = f"Your movie year was {top['name']} — {top['count']} of your {rollup.movie_completions} film finishes."
     if len(ranked) > 1:
         body += f" Runner-up: {ranked[1]['name']}."
     return _chapter(
@@ -169,7 +170,7 @@ def build_tv_genre(rollup: YearRollup, ctx: Dict[str, Any]) -> Optional[Dict[str
     if not ranked:
         return None
     top = ranked[0]
-    body = f"On TV, {top['name']} led — {top['count']} episode finish{'es' if top['count'] != 1 else ''}."
+    body = f"On TV, {top['name']} led — {top['count']} of your {rollup.episode_completions} episode finishes."
     if len(ranked) > 1:
         body += f" Then {ranked[1]['name']}."
     return _chapter(
@@ -425,12 +426,12 @@ def build_honesty(rollup: YearRollup, ctx: Dict[str, Any]) -> Optional[Dict[str,
 def build_closing(rollup: YearRollup, ctx: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if rollup.completion_count <= 0:
         return None
-    name = str(ctx.get("display_name") or "friend").strip() or "friend"
+    name = str(ctx.get("display_name") or "").strip()
     return _chapter(
         id="closing",
         kind="closing",
         title="Your recap",
-        body=f"That’s the reel, {name}. Linger on the numbers — copy them, screenshot them, argue about the genre crown.",
+        body=f"That’s the reel{f', {name}' if name else ''}. Linger on the numbers — copy them, screenshot them, argue about the genre crown.",
         duration_ms=5000,
     )
 

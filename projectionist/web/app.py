@@ -3192,6 +3192,7 @@ def get_year_in_review(year: int, user=Depends(get_current_user_dep)) -> Dict[st
         scrub_reel_for_youth,
         year_availability,
     )
+    from projectionist.member_names import greeting_name
     from projectionist.year_in_review.chapters import assemble_chapters
     from projectionist.year_in_review.recap import build_recap
     from projectionist.year_in_review.signals import collect_social_signals
@@ -3202,20 +3203,14 @@ def get_year_in_review(year: int, user=Depends(get_current_user_dep)) -> Dict[st
     user_id = str(user.id)
     user_row = db.get_user(user_id)
     user_dict = db._row_to_user(user_row) if user_row is not None else {}
-    member_name = (
-        str(
-            user_dict.get("preferred_name")
-            or user_dict.get("display_name")
-            or getattr(user, "preferred_name", None)
-            or getattr(user, "display_name", None)
-            or "Member"
-        ).strip()
-        or "Member"
-    )
+    greeting = greeting_name(user_dict or {"display_name": getattr(user, "display_name", None)})
+    member_name = greeting or "You"
     availability = year_availability(year)
     snap = get_snapshot(db, user_id=user_id, year=year)
     if snap is not None and snap.get("status") == "empty":
         raise HTTPException(status_code=404, detail="Year in Review not available yet")
+    if snap is not None and snap["schema_version"] < REEL_SCHEMA_VERSION and availability["available"]:
+        snap = None  # Saved by an older version: build it from the numbers now.
 
     if snap is None:
         if not availability["available"]:
@@ -3246,7 +3241,7 @@ def get_year_in_review(year: int, user=Depends(get_current_user_dep)) -> Dict[st
                 "reel": None,
             }
         signals = collect_social_signals(db, user_id=user_id, year=year)
-        ctx = {"display_name": member_name, **signals}
+        ctx = {"display_name": greeting, **signals}
         cards = build_year_in_review_cards(
             db,
             user=user,
@@ -3259,7 +3254,7 @@ def get_year_in_review(year: int, user=Depends(get_current_user_dep)) -> Dict[st
             "schema_version": REEL_SCHEMA_VERSION,
             "year": int(year),
             "user_id": user_id,
-            "display_name": member_name,
+            "display_name": greeting,
             "status": "ready",
             "honesty": {
                 "footnote": HONESTY_FOOTNOTE,
