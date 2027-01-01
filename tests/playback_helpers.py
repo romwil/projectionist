@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -120,7 +122,18 @@ class Harness:
         return backend  # type: ignore[return-value]
 
 
+def _ensure_playback_secret() -> None:
+    """Native Play derives the playlist token from the session secret (SEC-046)."""
+    if not (os.environ.get("DATA_DIR") or "").strip():
+        root = Path(tempfile.gettempdir()) / "projectionist-playback-tests"
+        root.mkdir(parents=True, exist_ok=True)
+        os.environ["DATA_DIR"] = str(root)
+    if not (os.environ.get("PROJECTIONIST_SESSION_SECRET") or "").strip():
+        os.environ["PROJECTIONIST_SESSION_SECRET"] = "playback-unit-session-secret"
+
+
 def make(rating_key: str = "rk-1", user_id: str = "member-1", position_ms: int = 0, now: float = 1_000.0):
+    _ensure_playback_secret()
     return new_session(
         user_id=user_id,
         client="web",
