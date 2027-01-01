@@ -834,6 +834,89 @@ def register_auth_routes(app):
             request=request,
         )
 
+    class NativeSheetFinishPayload(BaseModel):
+        kind: str
+        label: str = ""
+        code_challenge: str
+        state: str = ""
+
+    class NativeSheetExchangePayload(BaseModel):
+        code: str
+        code_verifier: str
+        client: Dict[str, Any]
+
+    @router.post("/api/auth/native/sheet/finish")
+    def auth_native_sheet_finish(
+        payload: NativeSheetFinishPayload,
+        request: Request,
+        response: Response,
+    ) -> Dict[str, Any]:
+        """Cookie session in the sheet. Returns a one-time code, never the credential."""
+        from projectionist.devices.native_sheet import NativeSheetError, issue_sheet_code
+        from projectionist.web.auth import require_cookie_session
+
+        user = require_cookie_session(request)
+        try:
+            issued = issue_sheet_code(
+                user_id=str(user.id),
+                client={"kind": payload.kind, "label": payload.label},
+                code_challenge=payload.code_challenge,
+                state=payload.state,
+            )
+        except NativeSheetError as error:
+            raise HTTPException(status_code=error.status_code, detail=error.detail) from error
+        except NativeClientError as error:
+            raise HTTPException(status_code=400, detail=error.detail) from error
+        response.headers["Cache-Control"] = "no-store"
+        return {
+            "redirect": issued["redirect"],
+            "expires_in": int(issued["expires_in"]),
+        }
+
+    @router.post("/api/auth/native/exchange")
+    def auth_native_exchange(
+        payload: NativeSheetExchangePayload,
+        request: Request,
+        response: Response,
+    ) -> Dict[str, Any]:
+        """Redeem the sheet's one-time code plus PKCE verifier for a device credential."""
+        from projectionist.devices.native_sheet import NativeSheetError, redeem_sheet_code
+        from projectionist.web.addresses import addresses_payload
+
+        native = _client_or_400(payload.client)
+        if native is None:
+            raise HTTPException(status_code=400, detail="client must be an object with kind and label")
+        enforce_rate_limit(request, bucket="auth_native_exchange", limit=10, window_seconds=60)
+        try:
+            redeemed = redeem_sheet_code(
+                code=payload.code,
+                code_verifier=payload.code_verifier,
+                client=native,
+            )
+        except NativeSheetError as error:
+            raise HTTPException(status_code=error.status_code, detail=error.detail) from error
+        from projectionist.web.auth import row_to_current_user
+
+        row = _db().get_user(redeemed["user_id"])
+        if row is None:
+            raise HTTPException(status_code=401, detail="That sign-in code is no longer valid.")
+        user = row_to_current_user(row)
+        sa.audit(
+            _db(),
+            sa.SIGN_IN,
+            actor_id=user.id,
+            method="sheet",
+            client_kind=native["kind"],
+        )
+        response.headers["Cache-Control"] = "no-store"
+        body = _with_device(
+            {"user": user.to_dict(), "authenticated": True},
+            user_id=user.id,
+            client=native,
+            request=request,
+        )
+        body["household_addresses"] = addresses_payload(request, _settings())
+        return body
 
     @router.post("/api/auth/logout")
     def auth_logout(request: Request, response: Response) -> Dict[str, bool]:

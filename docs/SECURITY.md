@@ -60,6 +60,7 @@ There is **no** `/api/auth/` prefix leak. Ingress matches **explicit method+path
 | `POST` | `/api/auth/oidc/authorize` | If OIDC enabled. Native start: PKCE S256, `client` required. The provider redirect stays the configured server callback |
 | `GET` | `/api/auth/oidc/callback` | If OIDC enabled. Native state answers 302 to `projectionist://auth/callback` with a single-use code, never the credential |
 | `POST` | `/api/auth/oidc/exchange` | If OIDC enabled. Exchanges that code plus the PKCE verifier for a device credential. Single-use, two minutes |
+| `POST` | `/api/auth/native/exchange` | Redeems the sheet's one-time code plus the PKCE verifier for a device credential. Single-use, two minutes. The credential is never in a URL |
 | `POST` | `/api/auth/logout` | Clears cookie |
 | `GET` | `/api/mail/unsubscribe` | Signed one-click token (GRO-008); shows a confirm button, changes nothing |
 | `POST` | `/api/mail/unsubscribe` | RFC 8058 one-click: turns off one program's email for one person; rejected after "Delete my data" or for another person; security-logged |

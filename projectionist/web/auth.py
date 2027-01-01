@@ -76,6 +76,7 @@ PUBLIC_HANDSHAKE_EXACT = frozenset(
         ("POST", "/api/auth/oidc/authorize"),
         ("GET", "/api/auth/oidc/callback"),
         ("POST", "/api/auth/oidc/exchange"),
+        ("POST", "/api/auth/native/exchange"),
         ("GET", "/api/mail/unsubscribe"),
         ("POST", "/api/mail/unsubscribe"),
         ("POST", "/api/devices/pair/issue"),

@@ -534,6 +534,18 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
             )
             keep(
                 "POST",
+                "/api/auth/native/exchange",
+                client.post(
+                    "/api/auth/native/exchange",
+                    json={
+                        "code": "a" * 32,
+                        "code_verifier": "b" * 43,
+                        "client": {"kind": "iphone", "label": "Phone"},
+                    },
+                ),
+            )
+            keep(
+                "POST",
                 "/api/auth/owner-code/step",
                 client.post(
                     "/api/auth/owner-code/step", json={"code": "000000", "step_token": "none"}

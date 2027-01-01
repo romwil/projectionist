@@ -236,6 +236,11 @@
   },
   {
     "method": "POST",
+    "path": "/api/auth/native/exchange",
+    "file": "post-api-auth-native-exchange.json"
+  },
+  {
+    "method": "POST",
     "path": "/api/auth/oidc/authorize",
     "file": "post-api-auth-oidc-authorize.json"
   },

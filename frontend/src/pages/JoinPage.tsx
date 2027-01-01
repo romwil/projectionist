@@ -7,6 +7,7 @@ import {
   getCurators,
   getFeatures,
   pollPlexPinLogin,
+  finishNativeSheet,
   redeemInviteLocal,
   startOidcLogin,
   startPlexPinLogin,
@@ -31,6 +32,7 @@ import {
   resolveInitialCuratorId,
 } from "../lib/joinPage";
 import { resolveAuthMethods } from "../lib/loginScreen";
+import { readNativeSheet } from "../lib/nativeSheet";
 import { startPlexPinPoll } from "../lib/plexPinPoll";
 import { applyUiTheme, loadStoredUiTheme } from "../lib/uiPrefs";
 
@@ -308,6 +310,15 @@ export default function JoinPage() {
   }
 
   function handleEnterApp() {
+    const sheet = readNativeSheet(window.location.search);
+    if (sheet) {
+      void finishNativeSheet(sheet)
+        .then((finished) => {
+          window.location.href = String(finished.redirect || "");
+        })
+        .catch((finishError) => setError(formatApiError(finishError)));
+      return;
+    }
     const flags = features?.features as Record<string, unknown> | undefined;
     const target = resolveDefaultHome({
       defaultPage: joined?.defaultPage,
@@ -549,7 +560,8 @@ export default function JoinPage() {
                   <p className="au-s">{lede}</p>
                   {invite?.plex_matched ? (
                     <p className="au-s" data-testid="join-plex-matched">
-                      Your viewing is already matched to your Plex user. Connect Plex later only if you want your watchlist.
+                      Your viewing is already matched to your Plex user. Connect Plex later only if
+                      you want your watchlist.
                     </p>
                   ) : null}
 
