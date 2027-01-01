@@ -23,6 +23,10 @@ Facts about your library come from open sources, the curator reads before it ans
 
 ### Changed
 
+- **Trailer opens the title's page of trailers on TMDB**, in a new tab. Trailers used to play in a window here, which needed data from TMDB. The button is a plain link now: nothing is asked of TMDB until you press it, and it shows for every film and series whose TMDB number we know.
+
+### Changed
+
 - **Facts about your library come from your media server, Wikidata, Wikipedia and TVmaze.** TMDB's terms don't allow use with AI or keeping its data longer than six months, so the curator no longer uses it and nothing from it is stored. Your library is read again by itself after the update. That takes minutes; what Wikidata adds (language, composer, camera, subjects) follows over about a day, and the older language and composer stay until then. Links to people keep working.
 - **TMDB is optional and off.** Turn it on in Admin → System → Connections to add pictures and search for titles you don't own. A saved key does nothing until then. Setup no longer asks for one.
 - **Older TMDB data can be deleted.** Admin → System → Health counts what earlier versions kept and says by when it has to go. Nothing is deleted until you confirm.

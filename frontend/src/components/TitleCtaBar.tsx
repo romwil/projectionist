@@ -88,8 +88,8 @@ type TitleCtaBarProps = {
   onChatClick?: () => void;
   addPrimary?: TitleCtaAdd;
   askOwner?: TitleCtaAdd;
-  trailerKey?: string;
-  onOpenTrailer?: (...args: any[]) => void;
+  /** The title's trailer page on TMDB; empty hides the button. */
+  trailerHref?: string;
   reviewsCta?: { kind?: string; label?: string; testId?: string } | null;
   onOpenReview?: (...args: any[]) => void;
   canToggleWatched?: boolean;
@@ -123,8 +123,7 @@ export default function TitleCtaBar({
   onChatClick,
   addPrimary = null,
   askOwner = null,
-  trailerKey = "",
-  onOpenTrailer,
+  trailerHref = "",
   reviewsCta = null,
   onOpenReview,
   canToggleWatched = false,
@@ -323,15 +322,17 @@ export default function TitleCtaBar({
       ) : null}
 
       <div className="title-detail-cta-secondary">
-        {trailerKey ? (
+        {trailerHref ? (
           <SecondaryAction
-            type="button"
+            as="a"
             icon={TITLE_CTA_ICONS.trailer}
             label={TITLE_CTA_COPY.trailer.label}
             tooltip={TITLE_CTA_COPY.trailer.tooltip}
             testId="watch-trailer-button"
             compact={compact}
-            onClick={onOpenTrailer}
+            href={trailerHref}
+            target="_blank"
+            rel="noopener noreferrer"
           />
         ) : null}
         {reviewsCta?.kind === "rate" ? (

@@ -524,10 +524,17 @@ test.describe("Title detail", () => {
 
     // Phone viewport keeps Trailer icon button visible per board
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByTestId("td-trailer-btn")).toBeVisible();
+    const trailer = page.getByTestId("td-trailer-btn");
+    await expect(trailer).toBeVisible();
+    await expect(trailer).toHaveAttribute(
+      "href",
+      "https://www.themoviedb.org/movie/90101/videos?active_nav_item=Trailers",
+    );
+    await expect(trailer).toHaveAttribute("target", "_blank");
+    await expect(trailer).toHaveCSS("text-decoration-line", "none");
   });
 
-  test("minimal movie hides curator card, trailer, 4K/HDR badges, and empty rails", async ({
+  test("minimal movie hides curator card, 4K/HDR badges, and empty rails", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -540,7 +547,6 @@ test.describe("Title detail", () => {
     await expect(page.getByTestId("td-title")).toHaveText("Quiet Pier");
     await expect(page.getByTestId("td-play-btn")).toBeVisible();
     await expect(page.getByTestId("td-curator-card")).toHaveCount(0);
-    await expect(page.getByTestId("td-trailer-btn")).toHaveCount(0);
     await expect(page.getByTestId("td-badge-4k")).toHaveCount(0);
     await expect(page.getByTestId("td-badge-hdr")).toHaveCount(0);
     await expect(page.getByTestId("td-detail-library")).toContainText(
