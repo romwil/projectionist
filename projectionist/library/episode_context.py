@@ -13,9 +13,9 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-from projectionist.library import episode_facts, member_progress
+from projectionist.library import episode_facts, in_time, member_progress
 from projectionist.library.cached_art import art_route
 from projectionist.library.episodes import normalize_iso_date
 
@@ -152,10 +152,21 @@ def attach_episode_context(
         show["poster_url"] = art_route("show", "rating_key", show_key, "poster")
         show["backdrop_url"] = art_route("show", "rating_key", show_key, "backdrop")
 
-    published: Dict[int, Dict[str, Any]] = {}
-    if show_item_id and season is not None:
+    number = payload.get("episode_number")
+
+    def outside() -> Tuple[Dict[int, Dict[str, Any]], Dict[str, Any]]:
         found = episode_facts.episodes(_show_numbers(db, int(show_item_id)), season=int(season))
-        published = {int(entry["episode"]): entry for entry in found}
+        listed = {int(entry["episode"]): entry for entry in found}
+        return listed, episode_facts.people(listed[number]["id"]) if number in listed else {}
+
+    published: Dict[int, Dict[str, Any]] = {}
+    people: Dict[str, Any] = {}
+    # TVmaze's part is still on its way: ask again in a few seconds.
+    payload["facts_pending"] = False
+    if show_item_id and season is not None:
+        answer, here = in_time.ask(f"episode:{show_item_id}:{season}:{number}", outside)
+        published, people = answer or ({}, {})
+        payload["facts_pending"] = not here
 
     payload["plex_machine_id"] = ""
     plex_url = str(getattr(settings, "plex_url", "") or "") if settings is not None else ""
@@ -178,10 +189,8 @@ def attach_episode_context(
         return None
 
     air_dates = {k: day for k, entry in published.items() if (day := normalize_iso_date(entry["air_date"]))}
-    number = payload.get("episode_number")
     current = published.get(number) or {}
     payload["still_url"] = still(key, number)
-    people = episode_facts.people(current["id"]) if current else {}
     for role in ("guest_stars", "writers", "directors"):
         payload[role] = _in_library(db, (people.get(role) or [])[:GUEST_LIMIT])
     payload["facts_from"] = current.get("url") or ""

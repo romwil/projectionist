@@ -2,9 +2,28 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Owners hear about requests for an OK.** When a Youth member asked for a title, a request was held or someone asked to join, the message to the owner's bell and phone was refused by the database and lost. Antenna tuner alerts were lost the same way.
+- **Your curator has one name.** Search, Chat, Ask the curator and Year in review all use the curator you chose, or the household's name for it if you haven't.
+- **Privacy fits the screen**, its links at the top are apart, and a visitor is offered Sign in instead of Back to chat (on About too).
+- **Admin pages open directly.** A reload or a saved link to a page inside Admin answered "not found" before it was drawn.
+- **Smaller things:** one title on the Inbox, a question box in Chat that fits on a phone, and Live marked up as a page for screen readers.
+
+## [1.60.2] — 2027-01-01
+
+Facts about your library come from open sources, the curator reads before it answers, and the player's clock stays right.
+
+### Highlights
+
+- **The curator reads about a film before it answers**, and links the pages it used.
+- **Each member hears only about their own watching.**
+- **The player's clock stays right** after a skip, a resume, or when Plex takes over.
+- **TMDB is optional and off.** Your library is read again by itself after the update, and films can start slowly for about 15 minutes meanwhile.
+
 ### Changed
 
-- **Facts about your library come from your media server, Wikidata, Wikipedia and TVmaze.** TMDB's terms don't allow use with AI or keeping its data longer than six months, so the curator no longer uses it and nothing from it is stored. Your library is read again by itself after the update; a few thousand titles take about a day.
+- **Facts about your library come from your media server, Wikidata, Wikipedia and TVmaze.** TMDB's terms don't allow use with AI or keeping its data longer than six months, so the curator no longer uses it and nothing from it is stored. Your library is read again by itself after the update. That takes minutes; what Wikidata adds (language, composer, camera, subjects) follows over about a day, and the older language and composer stay until then. Links to people keep working.
 - **TMDB is optional and off.** Turn it on in Admin → System → Connections to add pictures and search for titles you don't own. A saved key does nothing until then. Setup no longer asks for one.
 - **Older TMDB data can be deleted.** Admin → System → Health counts what earlier versions kept and says by when it has to go. Nothing is deleted until you confirm.
 - **Scores are shown with a star.** They come from your media server now.
@@ -18,18 +37,15 @@
 
 ### Fixed
 
-- **Owners hear about requests for an OK.** When a Youth member asked for a title, a request was held or someone asked to join, the message to the owner's bell and phone was refused by the database and lost. Antenna tuner alerts were lost the same way.
-- **Your curator has one name.** Search, Chat, Ask the curator and Year in review all use the curator you chose, or the household's name for it if you haven't.
-- **Privacy fits the screen**, its links at the top are apart, and a visitor is offered Sign in instead of Back to chat (on About too).
-- **Admin pages open directly.** A reload or a saved link to a page inside Admin answered "not found" before it was drawn.
-- **Smaller things:** one title on the Inbox, a question box in Chat that fits on a phone, and Live marked up as a page for screen readers.
 - **The curator reads the right Wikipedia page.** Pages were found by title alone, so a film named after an everyday word got the page about the word. They are now found by the film's IMDb or TMDB number through Wikidata, and a page found by name counts only if it is about a film or series of that year. Wrong pages already stored are cleared once and fetched again in the background, which can take a few days in a big library.
 - **The curator tells each member about their own watching.** With several members, its lookups read the watch marks of the owner's Plex account, so another member could be told the owner's plays, unwatched films and shows in progress as their own. Every lookup now answers from the signed-in member's own plays, and a final check covers each title and card in the answer. Someone with no plays yet is told so.
 - **The curator's line on Profile is a sentence again.** It showed the AI service's raw reply. The same fault made Year in review and the weekly letter fall back to standard text, and kept the curator's words out of Live Studio's drafts. Broken lines already saved are hidden and written again by the weekly task.
 - **Year in review counts your Live nights.** It always said 0. It now counts the evenings you watched a Live channel, going back up to 90 days, and leaves the number out when there are none.
+- **Pages no longer wait for Wikidata or TVmaze.** A person's or an episode's page opens with what the library knows, and the life story, guest stars and dates follow a few seconds later. Title pages use what the library already holds.
 - **The curator keeps the collection and your history apart.** How many of a director's films the library holds is no longer a sign of what you've watched or like.
 - **The clock is right after a skip when Plex plays the film.** Plex can begin up to about 20 seconds before the place asked for, and the clock, downloaded subtitles and the saved place ran ahead by that much. The player now knows where the stream begins and goes to the place you chose.
 - **The clock stays right when Plex takes over mid-film.** Plex's part was added to a stream that had failed, though it begins earlier: some seconds were shown again and the clock ran ahead from there. The film now goes on in a new stream at the place you were watching, after a short reload. The web player also finds the new stream after a server restart, where it used to keep asking for the old one.
+- **The clock is right after two takeovers in a row.** When a film moved to another stream twice while starting, the wait for the first one could run out on the second, and the clock ran up to 10 seconds ahead of the picture.
 
 ## [1.60.1] — 2026-12-31
 

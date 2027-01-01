@@ -2460,7 +2460,7 @@ def person_detail(
     titles = _library_titles_for_person_payload(db, person_id=int(person["id"])) if person else []
     if not titles:
         raise HTTPException(status_code=404, detail="Person not found")
-    facts = outside_facts(db, person)
+    facts, facts_pending = outside_facts(db, person)
     jobs = [str(item.get("department") or "") for item in titles]
     # A title can list the same person for several jobs.
     owned = {(i.get("media_type"), i.get("tmdb_id") or i.get("rating_key") or i.get("title")) for i in titles}
@@ -2471,6 +2471,8 @@ def person_detail(
         "name": str(person["name"]),
         "biography": str(facts.get("biography") or ""),
         "biography_url": str(facts.get("source_url") or ""),
+        # Their life and other work are still being looked up: ask again in a few seconds.
+        "facts_pending": facts_pending,
         "birthday": facts.get("birthday") or None,
         "deathday": facts.get("deathday") or None,
         "place_of_birth": facts.get("place_of_birth") or None,

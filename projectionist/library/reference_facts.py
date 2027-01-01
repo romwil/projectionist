@@ -51,7 +51,8 @@ def due(db: Database, *, limit: int) -> List[Any]:
 
 
 def store(db: Database, item_id: int, facts: Mapping[str, Any]) -> None:
-    """Keep what Wikidata says about a title. Empty facts are kept too, so it isn't asked each time."""
+    """Keep what Wikidata says about a title, in place of what an older version kept from TMDB.
+    Empty facts are kept too, so it isn't asked each time."""
     ids = {"wikidata": facts.get("wikidata_id"), "wikipedia": facts.get("page")}
 
     def _write() -> None:
@@ -60,14 +61,10 @@ def store(db: Database, item_id: int, facts: Mapping[str, Any]) -> None:
                 "INSERT OR REPLACE INTO reference_facts (item_id, series, read_at) VALUES (?, ?, ?)",
                 (item_id, facts.get("series") or "", time.time()),
             )
-            if not facts:
-                # Whatever is there came from TMDB.
-                conn.execute("UPDATE library_items SET keywords = '[]' WHERE id = ?", (item_id,))
-                return
             conn.execute(
                 """
                 UPDATE library_items SET keywords = ?,
-                    original_language = COALESCE(NULLIF(?, ''), original_language),
+                    original_language = ?,
                     collection_name = COALESCE(NULLIF(collection_name, ''), ?)
                 WHERE id = ?
                 """,

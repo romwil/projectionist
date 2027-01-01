@@ -16,6 +16,7 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Set, Tuple
 
 from projectionist.library.cached_art import ART_CACHE_NAME, art_route
 from projectionist.library.db import Database
+from projectionist.library.db._library_items import ADDED_JOBS
 from projectionist.theater.poster_cache import CACHE_DIR_NAME
 
 STATE_KEY = "tmdb_leftovers"
@@ -48,9 +49,13 @@ _UNREAD_TITLE = """
         OR poster_url LIKE '%image.tmdb.org%' OR backdrop_url LIKE '%image.tmdb.org%'
     )
 """
-# The media server has described it, Wikidata hasn't been asked yet: only its keywords are old.
-_OLD_KEYWORDS = """
-    COALESCE(facts_from, '') != '' AND COALESCE(keywords, '') NOT IN ('', '[]')
+_ADDED = ",".join(f"'{job}'" for job in ADDED_JOBS)
+# The media server has described it, Wikidata hasn't been asked yet: what it will replace is still old.
+_NOT_ASKED_YET = f"""
+    COALESCE(facts_from, '') != '' AND (
+        COALESCE(keywords, '') NOT IN ('', '[]') OR COALESCE(original_language, '') != ''
+        OR EXISTS (SELECT 1 FROM credits c WHERE c.item_id = library_items.id AND c.job IN ({_ADDED}))
+    )
     AND NOT EXISTS (SELECT 1 FROM reference_facts rf WHERE rf.item_id = library_items.id)
 """
 _UNUSED_PERSON = """
@@ -97,7 +102,7 @@ def holdings(db: Database, data_dir: Path) -> Dict[str, Any]:
         )
         counts = [
             ("titles", "Titles still to be read again",
-             one(f"SELECT COUNT(*) FROM library_items WHERE ({_UNREAD_TITLE}) OR ({_OLD_KEYWORDS})")),
+             one(f"SELECT COUNT(*) FROM library_items WHERE ({_UNREAD_TITLE}) OR ({_NOT_ASKED_YET})")),
             ("people", "People no title names any more", one(f"SELECT COUNT(*) FROM people WHERE {_UNUSED_PERSON}")),
             ("photos", "Addresses of people's photos",
              one(f"SELECT COUNT(*) FROM people WHERE profile_url LIKE '%{_HOST}%'")),
@@ -143,10 +148,11 @@ def clean(db: Database, data_dir: Path, *, now: Optional[float] = None) -> Dict[
         WHERE id = ?
         """,
     )
-    gone["keywords"] = _repeat(
+    gone["not_asked_yet"] = _repeat(
         db, args,
-        f"SELECT id FROM library_items WHERE {_OLD_KEYWORDS} AND :since < :too_old LIMIT :batch",
-        "UPDATE library_items SET keywords = '[]' WHERE id = ?",
+        f"SELECT id FROM library_items WHERE {_NOT_ASKED_YET} AND :since < :too_old LIMIT :batch",
+        f"DELETE FROM credits WHERE item_id = ? AND job IN ({_ADDED})",
+        "UPDATE library_items SET keywords = '[]', original_language = '' WHERE id = ?",
     )
     gone["people"] = _repeat(
         db, args, f"SELECT id FROM people WHERE {_UNUSED_PERSON} LIMIT :batch", "DELETE FROM people WHERE id = ?"

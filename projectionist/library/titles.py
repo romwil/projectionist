@@ -400,10 +400,12 @@ def get_title_detail(
             detail.plot_knowledge = _plot_knowledge_for_item(db, row, item_id)
 
     resolved_tmdb_id = detail.tmdb_id
+    # Only TMDB has more for a page than the library already holds, and the others are slow to answer.
+    on_tmdb = not reference and bool(settings.active_tmdb_key)
     if (
         enrich
         and resolved_tmdb_id
-        and (not (detail.title and detail.overview) if reference else _needs_tmdb_enrichment(detail))
+        and (_needs_tmdb_enrichment(detail) if on_tmdb else not (detail.title and detail.overview))
     ):
         tmdb = reference or screen_client(settings, timeout=_TITLE_DETAIL_TMDB_TIMEOUT)
         try:

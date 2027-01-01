@@ -240,14 +240,38 @@ class LibraryItemsMixin:
                 )
             }
 
+    def _merge_people_on_conn(self, conn: sqlite3.Connection, *, keep: int, drop: int) -> None:
+        conn.execute("UPDATE OR IGNORE credits SET person_id = ? WHERE person_id = ?", (keep, drop))
+        conn.execute("DELETE FROM credits WHERE person_id = ?", (drop,))
+        conn.execute(
+            "UPDATE OR IGNORE external_ids SET entity_id = ? WHERE kind = 'person' AND entity_id = ?", (keep, drop)
+        )
+        conn.execute("DELETE FROM people WHERE id = ?", (drop,))
+
     def _person_from_source_on_conn(
-        self, conn: sqlite3.Connection, *, source: str, source_id: str, name: str, profile_url: str
+        self,
+        conn: sqlite3.Connection,
+        *,
+        source: str,
+        source_id: str,
+        name: str,
+        profile_url: str,
+        older: int = 0,
     ) -> int:
-        """The person a service means by ``source_id``, added when new."""
-        row = conn.execute(
-            "SELECT entity_id FROM external_ids WHERE kind = 'person' AND source = ? AND value = ?",
-            (source, source_id),
-        ).fetchone()
+        """The person a service means by ``source_id``, added when new.
+
+        ``older`` is the same person as a version that used TMDB knew them. That row
+        stays, so links and bookmarks to them keep working."""
+        find = "SELECT entity_id FROM external_ids WHERE kind = 'person' AND source = ? AND value = ?"
+        row = conn.execute(find, (source, source_id)).fetchone()
+        if older:
+            if row is None:
+                self._set_external_ids_on_conn(conn, "person", older, {source: source_id})
+            elif conn.execute(
+                "SELECT 1 FROM people WHERE id = ? AND tmdb_person_id IS NULL", (int(row["entity_id"]),)
+            ).fetchone():
+                self._merge_people_on_conn(conn, keep=older, drop=int(row["entity_id"]))
+            row = conn.execute(find, (source, source_id)).fetchone()
         if row:
             conn.execute(
                 "UPDATE people SET name = ?, profile_url = COALESCE(NULLIF(?, ''), profile_url) WHERE id = ?",
@@ -364,14 +388,28 @@ class LibraryItemsMixin:
         item_id: int,
         credits: Sequence[Mapping[str, Any]],
     ) -> int:
-        # Wikidata's composers and camera people stay, unless this source names its own.
+        # The same people as an older version knew them, when the name leaves no doubt.
+        older: Dict[str, set] = {}
+        for row in conn.execute(
+            """
+            SELECT DISTINCT p.id, p.name FROM credits c JOIN people p ON p.id = c.person_id
+            WHERE c.item_id = ? AND p.tmdb_person_id IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM external_ids e WHERE e.kind = 'person' AND e.entity_id = p.id AND e.source != 'wikidata'
+            )
+            """,
+            (int(item_id),),
+        ):
+            older.setdefault(str(row["name"]).casefold(), set()).add(int(row["id"]))
+        sources: Dict[str, set] = {}
+        for entry in credits:
+            sources.setdefault(str(entry.get("name") or "").strip().casefold(), set()).add(entry.get("source_id"))
+        # Composers and camera people stay until Wikidata is asked, unless this source names its own.
         named = {str(entry.get("job") or "") for entry in credits}
         kept = [job for job in ADDED_JOBS if job not in named]
         conn.execute(
             f"""
             DELETE FROM credits WHERE item_id = ? AND NOT (
                 job IN ({",".join("?" * len(kept)) or "''"})
-                AND EXISTS (SELECT 1 FROM reference_facts WHERE item_id = credits.item_id)
             )
             """,
             (int(item_id), *kept),
@@ -383,12 +421,15 @@ class LibraryItemsMixin:
                 continue
             photo = str(entry.get("profile_url") or "")
             if entry.get("source") and entry.get("source_id"):
+                same = older.get(name.casefold()) or set()
+                certain = len(same) == 1 and len(sources[name.casefold()]) == 1
                 person_id = self._person_from_source_on_conn(
                     conn,
                     source=str(entry["source"]),
                     source_id=str(entry["source_id"]),
                     name=name,
                     profile_url=photo,
+                    older=next(iter(same)) if certain else 0,
                 )
             elif str(entry.get("tmdb_person_id") or "").isdigit():
                 person_id = self._upsert_person_on_conn(
