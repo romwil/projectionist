@@ -13,6 +13,10 @@ The connect-time check follows a ``contextvars`` context. Apprise 2.1 copies
 that context onto the worker thread it uses for a timed notify, so a redirect
 is still refused before connect. A plain ``threading.Thread`` does not inherit
 it, so Plex and *arr keep their LAN access.
+
+SEC-067: the first public answer for a hostname is pinned for the rest of that
+outbound block. A later lookup that returns a different address is refused,
+even when the new address is also public.
 """
 
 from __future__ import annotations
@@ -139,11 +143,12 @@ def check_public_destination(url: str) -> None:
 class _GuardState:
     """Mutable so a copied context (Apprise's worker) shares the refusal with the caller."""
 
-    __slots__ = ("depth", "blocked")
+    __slots__ = ("depth", "blocked", "pins")
 
     def __init__(self) -> None:
         self.depth = 0
         self.blocked: Optional[str] = None
+        self.pins: dict[str, frozenset[str]] = {}
 
 
 _state_var: contextvars.ContextVar[_GuardState] = contextvars.ContextVar("projectionist_outbound_guard")
@@ -184,6 +189,7 @@ def _guarded_getaddrinfo(host, port, *args, **kwargs):
     if _host_is_blocked_name(hostname):
         _refuse("Destination host is not allowed")
     infos = _real_getaddrinfo(host, port, *args, **kwargs)
+    seen: set[str] = set()
     for info in infos:
         try:
             ip = ipaddress.ip_address(str(info[4][0]).split("%", 1)[0])
@@ -192,6 +198,16 @@ def _guarded_getaddrinfo(host, port, *args, **kwargs):
         reason = blocked_ip_reason(ip)
         if reason:
             _refuse(f"Destination resolves to a {reason}")
+        seen.add(str(ip))
+    key = hostname.strip().lower().rstrip(".")
+    if key and seen:
+        pins = _state().pins
+        pinned = pins.get(key)
+        current = frozenset(seen)
+        if pinned is None:
+            pins[key] = current
+        elif not current.issubset(pinned):
+            _refuse("Destination DNS answer changed")
     return infos
 
 
@@ -211,8 +227,11 @@ def public_only_outbound() -> Iterator[None]:
     state = _state()
     if state.depth == 0:
         state.blocked = None
+        state.pins = {}
     state.depth += 1
     try:
         yield
     finally:
         state.depth -= 1
+        if state.depth == 0:
+            state.pins = {}

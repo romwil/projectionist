@@ -131,7 +131,7 @@ Checked against the code on `main` at 1.59.0. Statuses below name the release th
 | SEC-036 | Two doors: an app door for bearer clients, plus QR and Bonjour. Listener stays off until SEC-041. Path tokens on the user door first | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-037 | CI security scanners, failing on high or critical fixable issues. `npm audit` covers production dependencies only | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-038 | A generated authorization matrix for every route and role | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-039 | Checklist cases for metadata, tokens, proxy trust, and SSRF. A DNS answer that changes at connect time is still an open limit | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-039 | Checklist cases for metadata, tokens, proxy trust, and SSRF. A DNS answer that changes at connect time is pinned | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-040 | Attacker-box skeleton and rules of engagement. It does not run yet | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-041 | App-door cases, once that door exists | done | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-042 | Passkey ceremony tests, after built-in passkeys have merged | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
