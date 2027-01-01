@@ -451,6 +451,7 @@ class ApiAuthzTests(unittest.TestCase):
             ("POST", "/api/mail/unsubscribe"),
             ("POST", "/api/devices/pair/issue"),
             ("POST", "/api/devices/pair/rotate"),
+            ("POST", "/api/devices/setup/look"),
             ("POST", "/api/auth/device-code"),
             ("GET", "/api/auth/owner-code/step"),
             ("POST", "/api/auth/owner-code/step"),

@@ -67,4 +67,11 @@ def client_capabilities(settings: Any = None) -> dict[str, int]:
         # Native Play session contract: POST /api/playback/sessions with client and
         # profile, one master URL per session, seek/quality/audio/subtitles, stats.
         capabilities["native_play"] = 1
+    try:
+        from projectionist.web.exposure import app_door_reachable
+
+        if app_door_reachable():
+            capabilities["app_door"] = 1
+    except Exception:
+        pass
     return capabilities

@@ -266,6 +266,11 @@
   },
   {
     "method": "POST",
+    "path": "/api/devices/setup/look",
+    "file": "post-api-devices-setup-look.json"
+  },
+  {
+    "method": "POST",
     "path": "/api/invites/redeem/local",
     "file": "post-api-invites-redeem-local.json"
   },

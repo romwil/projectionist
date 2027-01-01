@@ -1435,6 +1435,21 @@
         "title": "SeekBody",
         "type": "object"
       },
+      "SetupLookPayload": {
+        "properties": {
+          "token": {
+            "maxLength": 200,
+            "minLength": 8,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "SetupLookPayload",
+        "type": "object"
+      },
       "StopSessionBody": {
         "properties": {
           "duration_ms": {
@@ -2380,6 +2395,47 @@
           }
         },
         "summary": "Pair Rotate",
+        "tags": [
+          "client",
+          "devices"
+        ]
+      }
+    },
+    "/api/devices/setup/look": {
+      "post": {
+        "description": "A new device reads the addresses once. The token is not a bearer.",
+        "operationId": "devices_setup_look_api_devices_setup_look_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupLookPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Devices Setup Look",
         "tags": [
           "client",
           "devices"

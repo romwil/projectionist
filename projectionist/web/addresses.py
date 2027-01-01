@@ -231,8 +231,27 @@ def request_origin(request: Request) -> str:
     return f"{scheme}://{netloc}".rstrip("/")
 
 
+def _origin_with_port(origin: str, port: int) -> str:
+    parts = urlsplit(origin)
+    host = parts.hostname or ""
+    if not host or parts.scheme not in {"http", "https"}:
+        return ""
+    display = f"[{host}]" if ":" in host else host
+    return f"{parts.scheme}://{display}:{port}"
+
+
+def app_away_address(home: str) -> str:
+    """App-door address for API and media, only when that listener is reachable."""
+    from projectionist.web.app_door import resolve_app_door_port
+    from projectionist.web.exposure import app_door_reachable
+
+    if not home or not app_door_reachable():
+        return ""
+    return _origin_with_port(home, resolve_app_door_port())
+
+
 def addresses_payload(request: Request | None, settings: Any) -> dict[str, str]:
-    """``home`` and ``away`` for a signed-in features response."""
+    """``home``, ``away``, and ``app_away`` for a signed-in features response."""
     away = stored_public_base_url(settings)
     home = observed_home()
     if request is not None and peer_may_publish_home(request):
@@ -241,4 +260,4 @@ def addresses_payload(request: Request | None, settings: Any) -> dict[str, str]:
         if origin and host_is_home(host):
             remember_home(origin)
             home = origin
-    return {"home": home, "away": away}
+    return {"home": home, "away": away, "app_away": app_away_address(home)}

@@ -31,6 +31,7 @@ CLIENT_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/devices/pair/issue"),
         ("POST", "/api/devices/pair/rotate"),
         ("GET", "/api/devices/pair/pending/{pending_id}"),
+        ("POST", "/api/devices/setup/look"),
         ("POST", "/api/auth/plex/pin"),
         ("GET", "/api/auth/plex/pin/{pin_id}"),
         ("POST", "/api/auth/local/login"),

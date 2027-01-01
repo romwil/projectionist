@@ -10,7 +10,9 @@ import {
   signOutEverywhere,
   signOutMyBrowser,
   startPlexPinLogin,
+  getFeatures,
 } from "../../api/client";
+import AddDeviceSheet from "../../components/settings/AddDeviceSheet";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
 import KitRow from "../../components/kit/KitRow";
@@ -63,6 +65,8 @@ export default function YouDevicesPage() {
     { provider: string; label: string; linked_as: string; has_token: boolean; purpose: string }[]
   >([]);
   const [unlinkBusy, setUnlinkBusy] = useState("");
+  const [addDeviceOpen, setAddDeviceOpen] = useState(false);
+  const [appCanAddDevice, setAppCanAddDevice] = useState(false);
 
   function loadLinks() {
     return listLinkedAccounts()
@@ -90,6 +94,9 @@ export default function YouDevicesPage() {
     getAuthMe()
       .then((payload) => setUser(payload?.user || null))
       .catch(() => setUser(null));
+    getFeatures()
+      .then((features) => setAppCanAddDevice(Number(features?.capabilities?.app_door || 0) >= 1))
+      .catch(() => setAppCanAddDevice(false));
     void loadSignIns();
     void loadLinks();
     return () => {
@@ -245,8 +252,25 @@ export default function YouDevicesPage() {
       <SettingsPageHeader title="Sign-in & devices" testId="settings-devices-header">
         How you sign in, the browsers that are signed in, Apple TVs, and rooms.
       </SettingsPageHeader>
+      {appCanAddDevice ? (
+        <p>
+          <button
+            type="button"
+            className="primary"
+            data-testid="settings-add-device"
+            onClick={() => setAddDeviceOpen(true)}
+          >
+            Add a device
+          </button>
+        </p>
+      ) : null}
+      {addDeviceOpen ? <AddDeviceSheet onClose={() => setAddDeviceOpen(false)} /> : null}
 
-      <SettingsPanel title="Linked accounts" testId="settings-linked-accounts" lead="not ways to sign in">
+      <SettingsPanel
+        title="Linked accounts"
+        testId="settings-linked-accounts"
+        lead="not ways to sign in"
+      >
         {links.length === 0 ? (
           <p className="status status-secondary" data-testid="settings-linked-empty">
             Nothing linked yet.

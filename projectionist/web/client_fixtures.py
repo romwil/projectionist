@@ -617,6 +617,10 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 client.post(f"/api/me/sign-ins/{other_sign_in}/sign-out"),
                 example_path=f"/api/me/sign-ins/{other_sign_in}/sign-out",
             )
+            setup = client.post("/api/devices/setup")
+            setup_token = str((setup.json() or {}).get("token") or "")
+            looked = client.post("/api/devices/setup/look", json={"token": setup_token})
+            keep("POST", "/api/devices/setup/look", looked)
             issued = client.post("/api/devices/pair/issue", json={})
             keep("POST", "/api/devices/pair/issue", issued)
             pending_id = issued.json()["pending_id"]

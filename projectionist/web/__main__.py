@@ -240,6 +240,9 @@ async def _serve_listeners(
         )
     if app_door_port is not None:
         door = create_app_door()
+        from projectionist.web.bonjour import start_bonjour
+
+        start_bonjour(port=app_door_port)
         logger.info(
             "App door listening on %s:%s (bearer only; never publish on a tunnel)",
             host,

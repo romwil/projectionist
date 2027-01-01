@@ -40,7 +40,12 @@ from projectionist.devices.pairing import (
     store_intent,
     take_intent,
 )
-from projectionist.web.auth import _bearer_token, get_current_user_dep, row_to_current_user
+from projectionist.web.auth import (
+    _bearer_token,
+    get_current_user_dep,
+    require_cookie_session,
+    row_to_current_user,
+)
 from projectionist.web.owner_code import check_approval
 from projectionist.web.rate_limit import enforce_household_limit, enforce_rate_limit
 from projectionist.web.visitor import asked_from
@@ -348,6 +353,52 @@ def devices_throw(
         _raise_pair(error)
         raise
     return _json({"status": "queued", "device_id": device["id"], "intent_id": intent_id})
+
+
+class SetupLookPayload(BaseModel):
+    token: str = Field(min_length=8, max_length=200)
+
+
+@router.post("/api/devices/setup")
+def devices_setup_issue(request: Request, user=Depends(require_cookie_session)) -> JSONResponse:
+    """Signed-in member. One-time token that only fills in the household addresses."""
+    del user
+    from projectionist.web.addresses import addresses_payload, request_origin
+    from projectionist.web.setup_link import issue_setup_token, setup_link
+
+    enforce_rate_limit(request, bucket="device_setup_issue", limit=20, window_seconds=60)
+    issued = issue_setup_token()
+    from projectionist.config_store import load_merged_settings
+    from pathlib import Path
+    import os
+
+    settings = load_merged_settings(Path(os.environ.get("DATA_DIR", "/config")))
+    addresses = addresses_payload(request, settings)
+    origin = addresses.get("away") or addresses.get("home") or request_origin(request)
+    return _json(
+        {
+            **issued,
+            "link": setup_link(origin, issued["token"]),
+            "addresses": addresses,
+        }
+    )
+
+
+@router.post("/api/devices/setup/look")
+def devices_setup_look(request: Request, payload: SetupLookPayload) -> JSONResponse:
+    """A new device reads the addresses once. The token is not a bearer."""
+    from projectionist.web.addresses import addresses_payload
+    from projectionist.web.setup_link import consume_setup_token
+
+    enforce_rate_limit(request, bucket="device_setup_look", limit=30, window_seconds=60)
+    if not consume_setup_token(payload.token):
+        raise HTTPException(status_code=410, detail="That setup link has already been used or has run out.")
+    from projectionist.config_store import load_merged_settings
+    from pathlib import Path
+    import os
+
+    settings = load_merged_settings(Path(os.environ.get("DATA_DIR", "/config")))
+    return _json({"addresses": addresses_payload(request, settings)})
 
 
 @router.get("/api/devices/me/intent")

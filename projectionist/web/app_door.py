@@ -63,6 +63,7 @@ APP_DOOR_OPEN: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/devices/pair/issue"),
         ("POST", "/api/devices/pair/rotate"),
         ("GET", "/api/devices/pair/pending/{pending_id}"),
+        ("POST", "/api/devices/setup/look"),
         ("GET", "/api/playback/sessions/{session_id}/{token}/{asset_path:path}"),
         ("GET", "/api/library/playback/{session_id}/t/{token}/{path:path}"),
         ("GET", "/api/live-channels/stream/{channel_id}/t/{token}/{path:path}"),
@@ -115,6 +116,7 @@ def app_door_open_without_bearer(method: str, path: str) -> bool:
     if (verb, cleaned) in {
         ("POST", "/api/devices/pair/issue"),
         ("POST", "/api/devices/pair/rotate"),
+        ("POST", "/api/devices/setup/look"),
     }:
         return True
     if verb != "GET":
