@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 from projectionist.async_bridge import run_sync
 from projectionist.config_store import Settings, validate_llm_settings
 from projectionist.library.db import Database
+from projectionist.llm_reply import reply_text
 from projectionist.notifications.good_news import persona_from_db
 from projectionist.persona.display import curator_display_name
 from projectionist.persona.prompt import build_assembled_persona_prompt
@@ -194,28 +195,6 @@ def _safe_chat_snippets(
     return snippets
 
 
-def _response_text(response: Any) -> str:
-    if response is None:
-        return ""
-    if isinstance(response, str):
-        return response
-    content = getattr(response, "content", None)
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts = []
-        for item in content:
-            if isinstance(item, dict) and item.get("type") == "text":
-                parts.append(str(item.get("text") or ""))
-            else:
-                parts.append(str(item))
-        return "".join(parts)
-    text = getattr(response, "text", None)
-    if isinstance(text, str):
-        return text
-    return str(response)
-
-
 def _extract_json_object(raw: str) -> Dict[str, Any]:
     text = str(raw or "").strip()
     if not text:
@@ -364,7 +343,7 @@ async def _generate_voice_async(
         purpose=PURPOSE_YEAR_IN_REVIEW,
         meta={"year": int(year), "user_id": user_id},
     )
-    return _extract_json_object(_response_text(response))
+    return _extract_json_object(reply_text(response))
 
 
 def enrich_reel_with_curator_voice(

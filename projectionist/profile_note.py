@@ -8,15 +8,17 @@ from typing import Any, Dict, Optional
 
 from projectionist.async_bridge import run_sync
 from projectionist.config_store import Settings, validate_llm_settings
+from projectionist.llm_reply import reply_text
 from projectionist.notifications.good_news import persona_from_db
 from projectionist.persona.display import curator_display_name
 from projectionist.persona.prompt import build_assembled_persona_prompt
 from projectionist.profile_summary import (
     build_profile_summary,
     note_is_fresh,
+    readable_note,
     youth_chat_allowed,
 )
-from projectionist.year_in_review.voice import _default_persona, _response_text
+from projectionist.year_in_review.voice import _default_persona
 from projectionist.youth.chat_route import resolve_youth_chat_route
 
 logger = logging.getLogger(__name__)
@@ -51,7 +53,10 @@ def _existing(db: Any, user_id: str) -> Optional[Dict[str, Any]]:
         ).fetchone()
     if row is None:
         return None
-    return {"note": str(row["note"] or ""), "generated_at": float(row["generated_at"] or 0)}
+    note = readable_note(row["note"])
+    if not note:
+        return None
+    return {"note": note, "generated_at": float(row["generated_at"] or 0)}
 
 
 def _model_settings_for(user: Dict[str, Any], settings: Settings) -> Optional[Settings]:
@@ -112,7 +117,7 @@ async def _generate_async(
         purpose=PURPOSE_PROFILE_NOTE,
         user_id=str(user.get("id") or ""),
     )
-    return " ".join(_response_text(response).split())
+    return " ".join(reply_text(response).split())
 
 
 def refresh_profile_note(

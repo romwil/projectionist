@@ -347,7 +347,7 @@ export function buildCardShareData(
         { value: String(ov.hours_label || "0"), label: "Hours" },
         { value: String(ov.titles_finished ?? 0), label: "Titles finished" },
         { value: String(ov.favorite_year_label || "—"), label: "Favourite year" },
-        { value: String(ov.live_nights ?? 0), label: "Live nights" },
+        ...(Number(ov.live_nights) > 0 ? [{ value: String(ov.live_nights), label: "Live nights" }] : []),
       ],
       quote: String(ov.curator_quote || ""),
       attribution: ov.curator_name ? `— ${ov.curator_name}` : "",
@@ -400,11 +400,11 @@ export function buildCardShareData(
     return {
       ...base,
       eyebrow: "Live nights",
-      headline: `${ln.live_nights ?? 0} nights,`,
+      headline: `${ln.live_nights ?? 0} ${Number(ln.live_nights) === 1 ? "night" : "nights"},`,
       headlineAccent: String(ln.headline_accent || "on Live channels."),
       stats: [
         { value: String(ln.live_nights ?? 0), label: "Live nights" },
-        { value: `${ln.live_hours ?? 0}`, label: "Hours on Live" },
+        ...(Number(ln.live_hours) > 0 ? [{ value: String(ln.live_hours), label: "Hours on Live" }] : []),
         { value: String(ln.top_channel || "—"), label: "Top channel" },
       ],
       quote: String(ln.note || ""),

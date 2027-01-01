@@ -12,8 +12,8 @@ import logging
 import sqlite3
 import time
 from collections import Counter, defaultdict
-from datetime import datetime, tzinfo
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from datetime import datetime, timedelta, tzinfo
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +40,27 @@ def record_tune(
         "INSERT OR IGNORE INTO live_tunes (channel_id, user_id, airing_id, at_ms) VALUES (?, ?, ?, ?)",
         (channel_id, user_id, airing_id, int(at_ms)),
     )
+
+
+def member_evenings(
+    conn: sqlite3.Connection, user_id: str, *, start_ms: int, end_ms: int, tz: Optional[tzinfo] = None
+) -> Tuple[int, Optional[str]]:
+    """How many evenings a member watched Live between two moments, and their most-tuned channel.
+
+    Staying on a channel logs a tune per programme, so tunes are not evenings.
+    An evening runs to 05:00, as in ``DAYPARTS``. Older tunes are pruned.
+    """
+    rows = conn.execute(
+        """
+        SELECT t.at_ms, c.name FROM live_tunes t JOIN live_channels c ON c.id = t.channel_id
+        WHERE t.user_id = ? AND t.at_ms >= ? AND t.at_ms < ?
+        """,
+        (user_id, int(start_ms), int(end_ms)),
+    ).fetchall()
+    evenings = {(datetime.fromtimestamp(row[0] / 1000, tz) - timedelta(hours=5)).date() for row in rows}
+    channels = Counter(str(row[1]).strip() for row in rows if str(row[1] or "").strip())
+    top = min(channels, key=lambda name: (-channels[name], name)) if channels else None
+    return len(evenings), top
 
 
 def prune_live_tunes(db: Any, now: Optional[float] = None) -> int:

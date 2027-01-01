@@ -367,103 +367,15 @@ def _build_genre_shift(
     }
 
 
-def _build_live_nights(
-    db: Database,
-    *,
-    user_id: str,
-    year: int,
-    signals: Mapping[str, Any],
-) -> Dict[str, Any]:
-    start_ms, end_ms = year_bounds_ms(int(year))
-    start_s = start_ms / 1000.0
-    end_s = end_ms / 1000.0
-    live_nights = int(signals.get("live_sessions") or 0)
-    live_hours = 0.0
-    top_channel: Optional[str] = None
-
-    with db.connect() as conn:
-        tables = {
-            str(r["name"])
-            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-        }
-        for candidate in ("live_channel_sessions", "live_watch_sessions", "live_sessions"):
-            if candidate not in tables:
-                continue
-            cols = {
-                str(r["name"])
-                for r in conn.execute(f"PRAGMA table_info({candidate})").fetchall()
-            }
-            if "user_id" not in cols:
-                continue
-            time_col = (
-                "started_at"
-                if "started_at" in cols
-                else ("created_at" if "created_at" in cols else None)
-            )
-            if not time_col:
-                continue
-            count_row = conn.execute(
-                f"""
-                SELECT COUNT(*) AS c FROM {candidate}
-                WHERE user_id = ? AND {time_col} >= ? AND {time_col} < ?
-                """,
-                (user_id, start_s, end_s),
-            ).fetchone()
-            live_nights = max(live_nights, int(count_row["c"] if count_row else 0))
-
-            dur_col = (
-                "duration_seconds"
-                if "duration_seconds" in cols
-                else ("duration_s" if "duration_s" in cols else None)
-            )
-            if dur_col:
-                dur_row = conn.execute(
-                    f"""
-                    SELECT COALESCE(SUM({dur_col}), 0) AS s FROM {candidate}
-                    WHERE user_id = ? AND {time_col} >= ? AND {time_col} < ?
-                    """,
-                    (user_id, start_s, end_s),
-                ).fetchone()
-                secs = float(dur_row["s"] if dur_row else 0)
-                live_hours = _round_hours(secs / 60.0)
-            elif "ended_at" in cols:
-                dur_row = conn.execute(
-                    f"""
-                    SELECT COALESCE(SUM(MAX(0, ended_at - {time_col})), 0) AS s FROM {candidate}
-                    WHERE user_id = ? AND {time_col} >= ? AND {time_col} < ?
-                      AND ended_at IS NOT NULL
-                    """,
-                    (user_id, start_s, end_s),
-                ).fetchone()
-                secs = float(dur_row["s"] if dur_row else 0)
-                live_hours = _round_hours(secs / 60.0)
-
-            chan_col = (
-                "channel_name"
-                if "channel_name" in cols
-                else ("channel_title" if "channel_title" in cols else None)
-            )
-            if chan_col:
-                ch_row = conn.execute(
-                    f"""
-                    SELECT {chan_col} AS ch, COUNT(*) AS c FROM {candidate}
-                    WHERE user_id = ? AND {time_col} >= ? AND {time_col} < ?
-                      AND {chan_col} IS NOT NULL AND trim({chan_col}) != ''
-                    GROUP BY {chan_col}
-                    ORDER BY c DESC, ch ASC
-                    LIMIT 1
-                    """,
-                    (user_id, start_s, end_s),
-                ).fetchone()
-                if ch_row and ch_row["ch"]:
-                    top_channel = str(ch_row["ch"]).strip()
-            break
+def _build_live_nights(signals: Mapping[str, Any]) -> Dict[str, Any]:
+    live_nights = int(signals.get("live_nights") or 0)
+    top_channel = str(signals.get("live_top_channel") or "") or None
 
     if live_nights > 0:
         headline_accent = "channels on in the room."
         channel_bit = f" Most often on {top_channel}." if top_channel else ""
         note = (
-            f"You tuned into Live {live_nights} time{'s' if live_nights != 1 else ''}"
+            f"You watched Live on {live_nights} evening{'s' if live_nights != 1 else ''}."
             f"{channel_bit} Channels as a living room, not a queue."
         )
     else:
@@ -475,7 +387,7 @@ def _build_live_nights(
 
     return {
         "live_nights": live_nights,
-        "live_hours": live_hours,
+        "live_hours": 0.0,  # tunes don't say how long someone stayed
         "top_channel": top_channel,
         "headline_accent": headline_accent,
         "note": note,
@@ -878,7 +790,7 @@ def build_year_in_review_cards(
     youth_ceiling = youth_ceiling_for(user, settings)
 
     genre_shift = _build_genre_shift(db, user_id=user_id, year=year, rollup=rollup)
-    live_card = _build_live_nights(db, user_id=user_id, year=year, signals=signals)
+    live_card = _build_live_nights(signals)
     top_titles = _build_top_titles(
         db, rollup=rollup, signals=signals, user=user, settings=settings
     )

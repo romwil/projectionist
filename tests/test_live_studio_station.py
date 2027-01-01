@@ -414,6 +414,26 @@ class InsightsTests(StudioFixture):
             [("u-1", self.content[0]["id"]), ("u-2", self.content[0]["id"])],
         )
 
+    def test_evenings_count_once_however_many_programmes(self) -> None:
+        from datetime import datetime, timezone
+
+        from projectionist.live_channels.studio_insights import member_evenings
+
+        def at(day: int, hour: int) -> int:
+            return int(datetime(2026, 12, day, hour, tzinfo=timezone.utc).timestamp() * 1000)
+
+        # One long evening past midnight, the next evening, and someone else's.
+        tunes = [("u-1", at(20, 20)), ("u-1", at(20, 23)), ("u-1", at(21, 1)), ("u-1", at(21, 21)), ("u-2", at(22, 20))]
+        with self.db.connect() as conn:
+            conn.executemany(
+                "INSERT INTO live_tunes (channel_id, user_id, airing_id, at_ms) VALUES (?, ?, ?, ?)",
+                [(self.cid, user, f"a-{i}", ms) for i, (user, ms) in enumerate(tunes)],
+            )
+            name = conn.execute("SELECT name FROM live_channels WHERE id = ?", (self.cid,)).fetchone()[0]
+            span = {"start_ms": at(1, 0), "end_ms": at(31, 0), "tz": timezone.utc}
+            self.assertEqual(member_evenings(conn, "u-1", **span), (2, name))
+            self.assertEqual(member_evenings(conn, "u-3", **span), (0, None))
+
     def test_who_when_and_who_stays(self) -> None:
         from projectionist.live_channels.studio_insights import channel_insights
 

@@ -165,6 +165,12 @@ def badges_count(db: Any, *, user_id: str, youth_safe_only: bool = False) -> int
     return len(badges)
 
 
+def readable_note(note: Any) -> str:
+    """The saved line, or "" for a raw model reply that 1.60 saved in its place."""
+    text = str(note or "").strip()
+    return "" if text.startswith("{") else text
+
+
 def cached_curator_note(db: Any, *, user_id: str) -> str:
     with db.connect() as conn:
         row = conn.execute(
@@ -173,7 +179,7 @@ def cached_curator_note(db: Any, *, user_id: str) -> str:
         ).fetchone()
     if row is None:
         return ""
-    return str(row["note"] or "").strip()
+    return readable_note(row["note"])
 
 
 def youth_chat_allowed(settings: Settings) -> bool:
