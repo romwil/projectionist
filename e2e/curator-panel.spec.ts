@@ -291,6 +291,7 @@ test.describe("Ask the curator side panel", () => {
           type: "text",
           content: "Try a lighter caper from your shelf if you want the same pace.",
         },
+        { type: "sources", items: [{ title: "Example Film", url: "https://en.wikipedia.org/wiki/Example_Film", license: "CC BY-SA 4.0" }] },
         {
           type: "title_cards",
           items: [
@@ -370,6 +371,9 @@ test.describe("Ask the curator side panel", () => {
     // Inline recommendation card with Play + Add to watchlist.
     const card = page.getByTestId("curator-panel-title-card");
     await expect(card).toContainText("Lighter Comedy (1951)");
+    const sources = page.getByTestId("answer-sources");
+    await expect(sources).toHaveText("Read on Wikipedia: Example Film (CC BY-SA 4.0)");
+    await expect(sources.getByRole("link")).toHaveAttribute("href", "https://en.wikipedia.org/wiki/Example_Film");
     await expect(card).toContainText("Comedy · 1h 32m · in your library");
     await card.getByRole("button", { name: "Add to watchlist" }).click();
     await expect(card.getByRole("button", { name: "On watchlist" })).toBeVisible();

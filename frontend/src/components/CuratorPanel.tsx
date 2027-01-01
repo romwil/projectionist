@@ -31,6 +31,7 @@ import YouthAskButton, { YouthLockMark, youthOwnerName } from "./YouthAskButton"
 import { useCuratorThread } from "../hooks/useCuratorThread";
 import { useCuratorPanel } from "./CuratorPanelProvider";
 import Thumb from "./Thumb";
+import AnswerSources from "./AnswerSources";
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -268,6 +269,7 @@ export default function CuratorPanel() {
                     titleRefs={titleRefsFromBlocks(msg.blocks)}
                   />
                 ) : null}
+                <AnswerSources blocks={msg.blocks} />
                 {cards.map((item) => {
                   const wlKey = cardWatchlistKey(item);
                   const saved = Boolean(savedKeys[wlKey]);

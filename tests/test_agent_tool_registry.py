@@ -9,7 +9,7 @@ from projectionist.config_store import FeatureFlags, Settings
 
 
 # Frozen on the P1-B carve — bump only when adding/removing a real tool.
-FROZEN_TOOL_COUNT = 70
+FROZEN_TOOL_COUNT = 72
 
 
 class AgentToolRegistryCarveTests(unittest.TestCase):

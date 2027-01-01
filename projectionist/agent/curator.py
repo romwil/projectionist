@@ -442,6 +442,13 @@ def _suggested_reply_block(registry: ToolRegistry) -> Optional[Dict[str, Any]]:
     return {"type": "suggested_replies", "payload": {"replies": replies}}
 
 
+def _append_sources_block(blocks: List[Dict[str, Any]], registry: ToolRegistry) -> None:
+    """The pages read for this answer. Wikipedia's text asks for this credit."""
+    sources = getattr(registry, "sources", None)
+    if isinstance(sources, list) and sources:
+        blocks.append({"type": "sources", "items": [dict(one) for one in sources[:6]]})
+
+
 def _append_suggested_reply_block(blocks: List[Dict[str, Any]], registry: ToolRegistry) -> None:
     block = _suggested_reply_block(registry)
     if block:
@@ -648,6 +655,7 @@ class CuratorAgent:
                 _append_title_card_response_blocks(
                     blocks, registry, final_text=text, user_message=user_message
                 )
+            _append_sources_block(blocks, registry)
             _append_persona_consult_blocks(blocks, registry)
             _append_review_prompt_blocks(blocks, registry)
             _append_review_conflict_blocks(blocks, registry)
@@ -828,6 +836,7 @@ class CuratorAgent:
             _append_title_card_response_blocks(
                 blocks, registry, final_text=text, user_message=user_message
             )
+        _append_sources_block(blocks, registry)
         _append_persona_consult_blocks(blocks, registry)
         _append_action_result_blocks(blocks, registry)
         _append_review_prompt_blocks(blocks, registry)
@@ -1279,6 +1288,7 @@ async def stream_agent(
             blocks, registry, final_text=final_text, user_message=user_message
         )
 
+    _append_sources_block(blocks, registry)
     _append_persona_consult_blocks(blocks, registry)
     _append_action_result_blocks(blocks, registry)
     _append_review_prompt_blocks(blocks, registry)
@@ -1381,6 +1391,7 @@ async def _emit_buffered(
         _append_title_card_response_blocks(
             blocks, registry, final_text=text, user_message=user_message
         )
+    _append_sources_block(blocks, registry)
     _append_persona_consult_blocks(blocks, registry)
     _append_action_result_blocks(blocks, registry)
     _append_review_prompt_blocks(blocks, registry)

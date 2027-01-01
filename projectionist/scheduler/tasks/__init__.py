@@ -69,6 +69,7 @@ def register_all(scheduler: IdleScheduler) -> None:
         live_ota_guide_refresh,
         live_studio_curator,
         profile_curator_note,
+        reference_facts,
     )
 
     semantic_embeddings.register(scheduler)
@@ -87,6 +88,7 @@ def register_all(scheduler: IdleScheduler) -> None:
     metadata_enrichment.register(scheduler)
     subtitle_enrichment.register(scheduler)
     caption_prep.register(scheduler)
+    reference_facts.register(scheduler)
     playability_report.register(scheduler)
     copies.register(scheduler)
     trickplay_thumbs.register(scheduler)

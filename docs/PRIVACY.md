@@ -387,11 +387,11 @@ Stills and clips are cached under the data directory for the current job so you 
 
 ### Looking things up
 
-The curator, Search beyond, person pages and the weekly collection-gap task ask two free sources. Neither needs a key, and neither is told who asked.
+The curator, Search beyond, person pages and the weekly collection-gap task ask two free sources. Neither needs a key, and neither is told who asked. Pages the curator reads are kept on your server and credited under its answers.
 
 | Source | What leaves this server | When |
 |--------|-------------------------|------|
-| **Wikidata and Wikipedia** (`www.wikidata.org`, `en.wikipedia.org`) | A title, a person's name, a genre or decade, or a public number for one of them | The curator looks something up, someone opens a person's page or searches beyond the collection, or the gap task runs |
+| **Wikidata and Wikipedia** (`www.wikidata.org`, `en.wikipedia.org`) | A title, a person's name, a film subject, a genre or decade, or a public number for one of them | The curator looks something up, someone opens a person's page or searches beyond the collection, or the gap task runs. The **Facts from Wikidata** task looks up each title in the library once every six months; turn it off in Admin → Tasks |
 | **TVmaze** (`api.tvmaze.com`, `static.tvmaze.com`) | A series' public number, for its picture. What airs next is read from TVmaze's whole schedule, which names no title | A series outside the library is shown, or the curator is asked what airs soon |
 
 ### Activity counts and the security log

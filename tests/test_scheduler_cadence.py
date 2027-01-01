@@ -474,6 +474,7 @@ class RegistryInvariantTests(unittest.TestCase):
                 "plot_neighbors",
                 "semantic_embeddings",
                 "long_synopsis_enrichment",
+                "reference_facts",
             },
         )
         self.assertNotIn("llm_logline_enrichment", with_gap)

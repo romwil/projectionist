@@ -20,6 +20,10 @@ from typing import (
 )
 
 
+# Credits media servers rarely list. ``library/reference_facts.py`` adds them.
+ADDED_JOBS = ("Director of Photography", "Original Music Composer")
+
+
 class LibraryItemsMixin:
     def _library_item_params(self, item: Mapping[str, Any], now: float) -> tuple:
         return (
@@ -191,7 +195,10 @@ class LibraryItemsMixin:
             """
             UPDATE library_items SET facts_from = ?, vote_average = ?, original_language = ?,
                 countries = ?, release_date = ?, first_air_date = ?, last_air_date = ?,
-                tmdb_collection_id = NULL, collection_name = ?, status = ?, networks = ?,
+                tmdb_collection_id = NULL,
+                collection_name = COALESCE(
+                    NULLIF(?, ''), (SELECT series FROM reference_facts WHERE item_id = library_items.id), ''
+                ), status = ?, networks = ?,
                 production_companies = ?, tmdb_overview = '', tagline = ?
             WHERE id = ?
             """,
@@ -357,7 +364,18 @@ class LibraryItemsMixin:
         item_id: int,
         credits: Sequence[Mapping[str, Any]],
     ) -> int:
-        conn.execute("DELETE FROM credits WHERE item_id = ?", (int(item_id),))
+        # Wikidata's composers and camera people stay, unless this source names its own.
+        named = {str(entry.get("job") or "") for entry in credits}
+        kept = [job for job in ADDED_JOBS if job not in named]
+        conn.execute(
+            f"""
+            DELETE FROM credits WHERE item_id = ? AND NOT (
+                job IN ({",".join("?" * len(kept)) or "''"})
+                AND EXISTS (SELECT 1 FROM reference_facts WHERE item_id = credits.item_id)
+            )
+            """,
+            (int(item_id), *kept),
+        )
         written = 0
         for entry in credits:
             name = str(entry.get("name") or "").strip()
@@ -400,6 +418,44 @@ class LibraryItemsMixin:
             )
             written += 1
         return written
+
+    def _replace_added_credits_on_conn(
+        self, conn: sqlite3.Connection, item_id: int, people: Sequence[Mapping[str, Any]]
+    ) -> None:
+        """The title's composers and camera people, by Wikidata number."""
+        conn.execute(
+            f"DELETE FROM credits WHERE item_id = ? AND job IN ({','.join('?' * len(ADDED_JOBS))})",
+            (item_id, *ADDED_JOBS),
+        )
+        for person in people:
+            # Someone we know by that number, by TMDB's, or by the same name on this same title.
+            same = conn.execute(
+                """
+                SELECT id FROM people p WHERE p.id = (
+                    SELECT entity_id FROM external_ids WHERE kind = 'person' AND source = 'wikidata' AND value = :number
+                ) OR p.tmdb_person_id = :tmdb
+                OR (p.name = :name COLLATE NOCASE AND p.id IN (SELECT person_id FROM credits WHERE item_id = :item))
+                LIMIT 1
+                """,
+                {
+                    "number": person["source_id"],
+                    "tmdb": person.get("tmdb_person_id"),
+                    "name": person["name"],
+                    "item": item_id,
+                },
+            ).fetchone()
+            if same:
+                person_id = int(same["id"])
+                self._set_external_ids_on_conn(conn, "person", person_id, {"wikidata": str(person["source_id"])})
+            else:
+                person_id = self._person_from_source_on_conn(
+                    conn, source="wikidata", source_id=str(person["source_id"]), name=person["name"], profile_url=""
+                )
+            conn.execute(
+                "INSERT OR REPLACE INTO credits (item_id, person_id, department, job, billing_order) "
+                "VALUES (?, ?, ?, ?, 900)",
+                (item_id, person_id, person["department"], person["job"]),
+            )
 
     def list_credits_for_item(self, item_id: int) -> List[sqlite3.Row]:
         """Return credits for a library item joined with person identity."""

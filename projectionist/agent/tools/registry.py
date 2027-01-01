@@ -37,6 +37,8 @@ _ASKS_OUTSIDE = frozenset(
         "explore_genre",
         "find_collection_gaps",
         "get_title_detail",
+        "read_about_film",
+        "read_about_subject",
         "recommend_hidden_gems",
         "research_company",
         "research_person",
@@ -83,6 +85,8 @@ class ToolRegistry(
         self.session_id = session_id
         self._watch_db: Any = None
         self._cards: List[TitleCard] = []
+        # Pages read this turn, shown under the answer.
+        self.sources: List[Dict[str, str]] = []
         # (kind, TMDB id) -> title for everything the tools returned this turn.
         self.known_titles: Dict[tuple[str, int], str] = {}
         self._discussed_cards: List[TitleCard] = []

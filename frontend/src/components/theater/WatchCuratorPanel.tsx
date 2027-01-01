@@ -25,6 +25,7 @@ import CuratorThinking from "../CuratorThinking";
 import MessageText, { type ConfirmTitleLinkTarget } from "../MessageText";
 import YouthAskButton, { YouthLockMark, youthOwnerName } from "../YouthAskButton";
 import Thumb from "../Thumb";
+import AnswerSources from "../AnswerSources";
 
 export type WatchCuratorPanelProps = {
   context: CuratorPanelContext | null;
@@ -286,6 +287,7 @@ export default function WatchCuratorPanel({
                   onConfirmTitleLink={setPendingNav}
                 />
               ) : null}
+              <AnswerSources blocks={msg.blocks} />
 
               {cards.map((item) => {
                 const wlKey = cardWatchlistKey(item);

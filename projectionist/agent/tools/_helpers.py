@@ -171,6 +171,8 @@ UNTRUSTED_MEMORY_TOOLS: frozenset = frozenset(
         "research_person",
         "research_company",
         "compare_filmographies",
+        "read_about_film",
+        "read_about_subject",
     }
 )
 

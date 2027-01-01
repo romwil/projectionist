@@ -1,4 +1,4 @@
-"""Idle task: map TMDB keywords → controlled ``theme`` facets (no LLM).
+"""Idle task: map keywords → controlled ``theme`` facets (no LLM).
 
 Runs offline from keywords already stored on ``library_items``. Writes
 ``library_facets`` with ``facet_type='theme'`` via ``replace_facets_of_type``.
@@ -63,7 +63,15 @@ async def run(
             key=lambda row: order.get(int(row["id"]), 10_000_000),
         )
 
-    rows = extract_theme_rows(items)
+    # A title keeps the themes it has until its new keywords are in.
+    with db.connect() as conn:
+        waiting = conn.execute(
+            """
+            SELECT item_id, facet_type, facet_value FROM library_facets
+            WHERE facet_type = 'theme' AND item_id NOT IN (SELECT item_id FROM reference_facts)
+            """
+        ).fetchall()
+    rows = list(dict.fromkeys([*extract_theme_rows(items), *(tuple(row) for row in waiting)]))
     if should_stop():
         return with_stage_stats({"status": "interrupted", "themes": 0}, stage_stats)
 
@@ -99,7 +107,7 @@ def register(scheduler: IdleScheduler) -> None:
         enabled=True,
         off_loop=True,
         description=(
-            "Maps frequent TMDB keywords onto a small controlled theme vocabulary "
+            "Maps frequent keywords onto a small controlled theme vocabulary "
             "and writes theme facets for Plot Lab / Explore — no API key or LLM."
         ),
     )

@@ -1553,6 +1553,26 @@ def _people_from_plex(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> 
         )
 
 
+def _shelf(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Pages the curator has read, and when each title's Wikidata facts were read."""
+    del db
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS shelf_pages (
+            page TEXT PRIMARY KEY,
+            revision INTEGER NOT NULL DEFAULT 0,
+            sections TEXT NOT NULL,
+            read_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS reference_facts (
+            item_id INTEGER PRIMARY KEY REFERENCES library_items(id) ON DELETE CASCADE,
+            series TEXT NOT NULL DEFAULT '',
+            read_at REAL NOT NULL
+        );
+        """
+    )
+
+
 def _build_migrations() -> List[Migration]:
     def wrap(method_name: str) -> MigrationFn:
         def _run(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1672,6 +1692,7 @@ def _build_migrations() -> List[Migration]:
         (109, "feedback_reason", _feedback_reason),
         (110, "clear_wrong_synopses", _clear_wrong_synopses),
         (111, "people_from_plex", _people_from_plex),
+        (112, "shelf", _shelf),
     ]
 
 

@@ -91,6 +91,11 @@ describe("savedLibraryBlocks", () => {
     assert.deepEqual(rendered[0].replies, ["a", "b", "c", "d"]);
   });
 
+  it("keeps the credit for pages the answer was read from", () => {
+    const sources = { type: "sources", items: [{ title: "Example Film", url: "https://en.wikipedia.org/wiki/Example_Film", license: "CC BY-SA 4.0" }] };
+    assert.deepEqual(savedLibraryBlocks([sources]), [{ ...sources, kind: "sources" }]);
+  });
+
   it("keeps persona_consult quote blocks for saved pages", () => {
     const blocks = [
       {

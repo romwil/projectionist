@@ -38,12 +38,13 @@ _CREW = (
     ("P170", "Creator", "Creator"),
 )
 _CAST = "P161"
+_ADDED_CREW = frozenset({"P344", "P86"})
 _FILM_JOBS = frozenset(
     "Q2526255 Q28389 Q33999 Q10800557 Q10798782 Q2259451 Q3282637 Q222344 Q1415090 Q36834 Q7042855 Q69423232 Q578109"
     " Q245068 Q2405480 Q3455803 Q947873 Q1053574".split()
 )
 _KEEP_CLAIMS = frozenset(
-    "P17 P19 P31 P106 P136 P144 P159 P161 P166 P179 P272 P345 P364 P449 P495 P569 P570 P577 P580 P737 P856 P921"
+    "P17 P19 P31 P106 P136 P144 P159 P161 P166 P179 P218 P272 P345 P364 P449 P495 P569 P570 P577 P580 P737 P856 P921"
     " P1476 P1657 P4835 P4947 P4983 P4985 P8600".split()
 ) | {prop for prop, _job, _dept in _CREW}
 
@@ -375,6 +376,50 @@ class FilmReference:
             }
         )
         return work
+
+    def library_facts(self, media_type: str, *, tmdb_id: Any = None, imdb_id: str = "") -> Dict[str, Any]:
+        """What a media server rarely knows about a title: language, composer, camera, series, subjects."""
+        kind = "show" if media_type == "show" else "movie"
+        entity = self._by_number(kind, _number(tmdb_id)) if _number(tmdb_id) else None
+        if entity is None and re.fullmatch(r"tt\d+", imdb_id):
+            ids, _ = self._search(f"haswbstatement:P345={imdb_id}", limit=1)
+            entity = next(iter(self._entities(ids).values()), None)
+        if entity is None:
+            return {}
+        language, series, page = _first(entity, "P364"), _first(entity, "P179"), str(entity.get("page") or "")
+        subjects = _values(entity, "P921")[:10]
+        crew = [(p, job, dept) for prop, job, dept in _CREW if prop in _ADDED_CREW for p in _values(entity, prop)[:4]]
+        known = self._entities([language, series, *subjects, *(p for p, _, _ in crew)])
+        names = {key: _name(one) for key, one in known.items()}
+        return {
+            "wikidata_id": str(entity["id"]),
+            "page": page,
+            "language": _first(known.get(language) or {}, "P218"),
+            "series": names.get(series, ""),
+            "subjects": [names[s] for s in subjects if names.get(s)],
+            "categories": self._categories(page) if page else [],
+            "people": [
+                {
+                    "source_id": person,
+                    "tmdb_person_id": _number(_first(known[person], "P4985")) or None,
+                    "name": names[person],
+                    "department": department,
+                    "job": job,
+                }
+                for person, job, department in crew
+                if names.get(person)
+            ],
+        }
+
+    def _categories(self, page: str) -> List[str]:
+        found = self._ask(
+            WIKIPEDIA, action="query", prop="categories", clshow="!hidden", cllimit="max", redirects=1, titles=page
+        )
+        return [
+            str(one["title"]).partition(":")[2]
+            for answer in ((found.get("query") or {}).get("pages") or {}).values()
+            for one in answer.get("categories") or []
+        ]
 
     def movie_details(self, tmdb_id: int) -> Mapping[str, Any]:
         return self._details("movie", int(tmdb_id))

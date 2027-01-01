@@ -91,6 +91,48 @@ TOOL_DEFINITIONS: List[Mapping[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "read_about_film",
+            "description": (
+                "Read what has been written about a film or series: why it matters, its themes, music, camera work, "
+                "how it was made, how it was received, what it influenced. Returns whole passages with their source. "
+                "Use it before explaining or teaching anything about a title; the source is shown under your answer."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "item_id": {"type": "integer", "description": "Local library item id, when we own it"},
+                    "title": {"type": "string"},
+                    "year": {"type": "integer"},
+                    "media_type": {"type": "string", "enum": ["movie", "show"]},
+                    "tmdb_id": {"type": "integer"},
+                    "about": {
+                        "type": "string",
+                        "enum": [
+                            "why_it_matters", "themes", "music", "camera", "making", "reception", "influence",
+                        ],
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_about_subject",
+            "description": (
+                "Read about a subject in film: a technique (leitmotif, long take), a movement, a genre, a period, a "
+                "filmmaker's way of working. Returns passages with their source. Pass only the subject's name."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"subject": {"type": "string", "description": "e.g. French New Wave"}},
+                "required": ["subject"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "research_person",
             "description": "Research a filmmaker or performer from Wikidata and Wikipedia and return public biography plus filmography with provenance.",
             "parameters": {

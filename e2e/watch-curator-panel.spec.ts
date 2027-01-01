@@ -293,7 +293,10 @@ test.describe("Watch — Ask the curator panel", () => {
               session_id: "watch-thread-1",
               message: {
                 id: "asst-watch-1",
-                blocks: [{ type: "text", content: reply }],
+                blocks: [
+                  { type: "text", content: reply },
+                  { type: "sources", items: [{ title: "Example Film", url: "https://en.wikipedia.org/wiki/Example_Film", license: "CC BY-SA 4.0" }] },
+                ],
               },
             },
           },
@@ -360,6 +363,7 @@ test.describe("Watch — Ask the curator panel", () => {
 
     // Submit and confirm playhead + title context is sent to POST /api/chat/stream.
     await page.getByTestId("pl-curator-send").click();
+    await expect(page.getByTestId("answer-sources").getByRole("link")).toHaveAttribute("target", "_blank");
     await expect(page.getByTestId("pl-curator-msg-assistant")).toContainText(
       "Sample Companion Feature",
     );
