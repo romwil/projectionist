@@ -636,7 +636,7 @@ _SECURITY_HEADERS = {
         # default-src 'self' blocks it → /live black screen despite healthy .ts fetches.
         "media-src 'self' blob:; "
         "worker-src 'self' blob:; "
-        "frame-src https://www.youtube.com https://www.youtube-nocookie.com; "
+        "frame-src 'none'; "
         "frame-ancestors 'none'"
     ),
     "Referrer-Policy": "strict-origin-when-cross-origin",

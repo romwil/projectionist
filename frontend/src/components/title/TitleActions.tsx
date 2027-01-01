@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { trailerPageUrl } from "../../lib/trailerLink";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { getFeatures, listRooms, openSharedSession } from "../../api/client";
 import { resolveAddCapability } from "../../lib/addActions.js";
@@ -27,7 +28,6 @@ export interface TitleActionsProps {
   badMediaMessage: string;
   onRequestAdd: () => void;
   onToggleWatched: () => void;
-  onOpenTrailer: () => void;
   onOpenRecommend: () => void;
   onOpenDelete: () => void;
   onOpenMarkBadMedia: () => void;
@@ -53,7 +53,6 @@ export default function TitleActions({
   badMediaMessage,
   onRequestAdd,
   onToggleWatched,
-  onOpenTrailer,
   onOpenRecommend,
   onOpenDelete,
   onOpenMarkBadMedia,
@@ -86,7 +85,7 @@ export default function TitleActions({
       ? libraryWatchTo(playRatingKey, location, { startOver: true })
       : null;
 
-  const trailerKey = String(detail?.trailer_youtube_key || "").trim();
+  const trailerHref = trailerPageUrl(detail);
   const watched = isTitleWatched(detail);
   const canToggleWatched =
     mediaType === "movie" &&
@@ -285,20 +284,21 @@ export default function TitleActions({
         {/* Secondary row (stays beside Play on desktop; compact icon cluster beside Play on phone) */}
         <div className="td-actions-secondary">
           {/* 2. Trailer */}
-          {trailerKey ? (
-            <button
-              type="button"
+          {trailerHref ? (
+            <a
               className="td-btn-ghost td-btn-trailer"
-              onClick={onOpenTrailer}
-              aria-label="Watch trailer"
-              title="Watch trailer"
+              href={trailerHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Trailer on TMDB, opens in a new tab"
+              title="Trailer on TMDB"
               data-testid="td-trailer-btn"
             >
               <span className="material-symbols-outlined td-btn-icon" aria-hidden="true">
                 movie
               </span>
               <span className="td-btn-trailer-label">Trailer</span>
-            </button>
+            </a>
           ) : null}
 
           {onMoreLikeThis ? (

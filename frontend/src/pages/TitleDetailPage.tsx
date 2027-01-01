@@ -11,7 +11,6 @@ import {
 import BackLink from "../components/BackLink";
 import { PartError, Skeleton } from "../components/states";
 import BulkLibraryDeleteDialog from "../components/BulkLibraryDeleteDialog";
-import Button from "../components/Button";
 import { useCuratorPageContext } from "../components/CuratorPanelProvider";
 import MarkBadMediaDialog from "../components/MarkBadMediaDialog";
 import RecommendModal from "../components/RecommendModal";
@@ -49,7 +48,6 @@ import {
 } from "../lib/titleDetailNew";
 import { toast } from "../lib/toast";
 import { playKeyFor, usePreparePlay } from "../lib/preparePlay";
-import { focusTrailerFrame, trailerEmbedUrl } from "../lib/trailerEmbed";
 
 function buildNormalizedSeasons(rawPayload: any): {
   seasons: NormalizedSeason[];
@@ -101,7 +99,6 @@ export default function TitleDetailPage() {
   const location = useLocation();
   const idType = searchParams.get("id_type") || "tmdb";
 
-  const [trailerOpen, setTrailerOpen] = useState(false);
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [storyExpanded, setStoryExpanded] = useState(false);
   const [tasteBusy, setTasteBusy] = useState(false);
@@ -239,15 +236,6 @@ export default function TitleDetailPage() {
     onDeleteSuccess: () => {},
   });
 
-  useEffect(() => {
-    if (!trailerOpen) return undefined;
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setTrailerOpen(false);
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [trailerOpen]);
-
   async function handleToggleList() {
     if (!detail || listBusy) return;
     setListBusy(true);
@@ -314,7 +302,6 @@ export default function TitleDetailPage() {
   }
 
   const isShow = detail.media_type === "show";
-  const trailerKey = String(detail.trailer_youtube_key || "").trim();
   const canDeleteLibrary = canOwnerDeleteLibraryTitle(detail, {
     role: interactions.userRole,
     multiUserEnabled: interactions.multiUserEnabled,
@@ -631,7 +618,6 @@ export default function TitleDetailPage() {
             badMediaMessage: interactions.badMediaMessage,
             onRequestAdd: interactions.handleRequestAdd,
             onToggleWatched: interactions.handleToggleWatched,
-            onOpenTrailer: () => setTrailerOpen(true),
             onOpenRecommend: () => setRecommendOpen(true),
             onOpenDelete: interactions.openLibraryDelete,
             onOpenMarkBadMedia: interactions.openMarkBadMedia,
@@ -774,54 +760,6 @@ export default function TitleDetailPage() {
       </div>
 
       {/* Modals reused from existing app */}
-      {trailerOpen && trailerKey ? (
-        <div
-          className="trailer-modal-backdrop"
-          data-testid="trailer-modal"
-          onClick={() => setTrailerOpen(false)}
-        >
-          <div
-            className="trailer-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Trailer for ${detail.title}`}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="trailer-modal-header">
-              <h2>Trailer</h2>
-              <div className="trailer-modal-actions">
-                <a
-                  className="btn-link ghost"
-                  href={`https://www.youtube.com/watch?v=${encodeURIComponent(trailerKey)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open on YouTube
-                </a>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  data-testid="close-trailer-modal"
-                  onClick={() => setTrailerOpen(false)}
-                >
-                  Close
-                </Button>
-              </div>
-            </div>
-            <div className="trailer-modal-frame">
-              <iframe
-                ref={focusTrailerFrame}
-                title={`${detail.title} trailer`}
-                src={trailerEmbedUrl(trailerKey)}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                referrerPolicy="strict-origin-when-cross-origin"
-                allowFullScreen
-              />
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       <RecommendModal item={detail} open={recommendOpen} onClose={() => setRecommendOpen(false)} />
 
       <BulkLibraryDeleteDialog

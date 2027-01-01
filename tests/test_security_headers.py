@@ -64,13 +64,12 @@ class SecurityHeadersTests(unittest.TestCase):
         self.assertIn("media-src 'self' blob:", csp)
         self.assertIn("worker-src 'self' blob:", csp)
 
-    def test_content_security_policy_allows_youtube_trailer_frames(self) -> None:
+    def test_content_security_policy_allows_no_frames_from_other_sites(self) -> None:
         headers = self._get_health_headers()
         csp = headers.get("content-security-policy", "")
-        self.assertIn(
-            "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
-            csp,
-        )
+        # Trailers open on TMDB in a new tab, so no page here frames another site.
+        self.assertIn("frame-src 'none'", csp)
+        self.assertNotIn("youtube", csp)
 
     def test_referrer_policy(self) -> None:
         headers = self._get_health_headers()

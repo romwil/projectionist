@@ -8,6 +8,8 @@ import { describe, it } from "node:test";
 // detail, Admin Overview) use the shared Button. A bare <button> with no
 // class inherits the global gold fill, so none may come back here.
 const src = join(dirname(fileURLToPath(import.meta.url)), "..");
+// Their only text buttons were in the trailer window, which is a link to TMDB now.
+const NO_TEXT_BUTTONS = ["components/PosterOverlayControls.tsx", "pages/TitleDetailPage.tsx"];
 const ADOPTED = [
   "components/TitleCard.tsx",
   "components/RecommendModal.tsx",
@@ -31,8 +33,8 @@ function bareButtons(source) {
 describe("Button adoption on reviewed screens (VIS-001)", () => {
   for (const file of ADOPTED) {
     const source = readFileSync(join(src, file), "utf8");
-    it(`${file} imports Button and has no unstyled <button>`, () => {
-      assert.match(source, /import Button from "(\.\/|\.\.\/components\/)Button";/);
+    it(`${file} ${NO_TEXT_BUTTONS.includes(file) ? "" : "imports Button and "}has no unstyled <button>`, () => {
+      if (!NO_TEXT_BUTTONS.includes(file)) assert.match(source, /import Button from "(\.\/|\.\.\/components\/)Button";/);
       assert.deepEqual(bareButtons(source), []);
     });
   }

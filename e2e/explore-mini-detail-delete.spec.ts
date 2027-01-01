@@ -169,6 +169,10 @@ test.describe("Mini detail delete evicts rail card", () => {
     await rail.getByRole("link", { name: /Sample Film Alpha/i }).first().click();
     const drawer = page.getByTestId("title-detail-drawer");
     await expect(drawer).toBeVisible();
+    await expect(drawer.getByTestId("watch-trailer-button")).toHaveAttribute(
+      "href",
+      "https://www.themoviedb.org/movie/91001/videos?active_nav_item=Trailers",
+    );
 
     // Delete from the mini detail overflow menu.
     await drawer.getByTestId("title-detail-cta-more").click();

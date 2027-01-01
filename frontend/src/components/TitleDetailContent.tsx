@@ -47,6 +47,7 @@ import TitleCtaBar from "./TitleCtaBar";
 import TitleSubtitlesPanel from "./TitleSubtitlesPanel";
 import WatchHistoryTimeline from "./WatchHistoryTimeline";
 import { playKeyFor } from "../lib/preparePlay";
+import { trailerPageUrl } from "../lib/trailerLink";
 import { formatResumeButtonLabel, type TitleResume } from "../lib/titleDetailNew";
 
 const META_LINK_CLASS = "title-meta-link";
@@ -64,7 +65,6 @@ type TitleCredit = {
 type TitleDetail = {
   /** Where this member is in it, or null. */
   resume?: TitleResume | null;
-  trailer_youtube_key?: string;
   plex_watch_url?: string;
   rating_key?: string;
   plex_rating_key?: string;
@@ -187,7 +187,6 @@ type TitleDetailContentProps = {
   badMediaMessage?: string;
   onRequestAdd?: (...args: any[]) => void;
   onToggleWatched?: (...args: any[]) => void;
-  onOpenTrailer?: (...args: any[]) => void;
   onOpenReview?: (...args: any[]) => void;
   onOpenRecommend?: (...args: any[]) => void;
   onOpenDelete?: (...args: any[]) => void;
@@ -212,7 +211,6 @@ export default function TitleDetailContent({
   badMediaMessage = "",
   onRequestAdd,
   onToggleWatched,
-  onOpenTrailer,
   onOpenReview,
   onOpenRecommend,
   onOpenDelete,
@@ -226,7 +224,7 @@ export default function TitleDetailContent({
   if (!detail) return null;
 
   const compact = variant === "compact";
-  const trailerKey = String(detail.trailer_youtube_key || "").trim();
+  const trailerHref = trailerPageUrl(detail);
   const resume = detail.resume && typeof detail.resume === "object" ? detail.resume : null;
   // A show goes on with its own episode, not its first one.
   const playKey = playKeyFor(detail, resume) || plexPlayRatingKey(detail);
@@ -416,8 +414,7 @@ export default function TitleDetailContent({
                 ? { label: addCapability.guidedCopy, tooltip: "Ask the owner to request or add this title" }
                 : null
             }
-            trailerKey={trailerKey}
-            onOpenTrailer={onOpenTrailer}
+            trailerHref={trailerHref}
             reviewsCta={reviewsCta}
             onOpenReview={onOpenReview}
             canToggleWatched={canToggleWatched}
