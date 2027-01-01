@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   changePassword,
   getAuthMe,
@@ -64,21 +64,47 @@ export default function YouDevicesPage() {
   >([]);
   const [linksReady, setLinksReady] = useState(false);
   const [linksError, setLinksError] = useState("");
+  const [linksBusy, setLinksBusy] = useState(false);
+  const [accountError, setAccountError] = useState("");
   const [unlinkBusy, setUnlinkBusy] = useState("");
+  const linksSeq = useRef(0);
+
+  function loadAccount() {
+    return getAuthMe()
+      .then((payload) => {
+        setUser(payload?.user || null);
+        setAccountError(payload?.user ? "" : "Could not load your account. Try again.");
+      })
+      .catch((error: unknown) => {
+        setUser(null);
+        setAccountError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Could not load your account. Try again.",
+        );
+      });
+  }
 
   function loadLinks() {
+    const seq = ++linksSeq.current;
     return listLinkedAccounts()
       .then((body) => {
+        if (seq !== linksSeq.current) return;
         setLinks(Array.isArray(body?.items) ? body.items : []);
         setLinksReady(true);
         setLinksError("");
       })
       .catch((error: unknown) => {
+        if (seq !== linksSeq.current) return;
+        setLinksReady(false);
         setLinksError(
           error instanceof Error && error.message
             ? error.message
             : "Could not load linked accounts. Try again.",
         );
+      })
+      .finally(() => {
+        if (seq === linksSeq.current) setLinksBusy(false);
       });
   }
 
@@ -99,9 +125,7 @@ export default function YouDevicesPage() {
   }
 
   useEffect(() => {
-    getAuthMe()
-      .then((payload) => setUser(payload?.user || null))
-      .catch(() => setUser(null));
+    void loadAccount();
     void loadSignIns();
     void loadLinks();
     return () => {
@@ -279,9 +303,13 @@ export default function YouDevicesPage() {
               type="button"
               className="ghost"
               data-testid="settings-linked-retry"
-              onClick={() => void loadLinks()}
+              disabled={linksBusy}
+              onClick={() => {
+                setLinksBusy(true);
+                void loadLinks();
+              }}
             >
-              Try again
+              {linksBusy ? "Trying…" : "Try again"}
             </button>
           </>
         ) : !linksReady ? (
@@ -337,14 +365,18 @@ export default function YouDevicesPage() {
             }
             testId="settings-plex-row"
           >
-            {linksError && !linksReady ? (
+            {linksError ? (
               <button
                 type="button"
                 className="ghost"
                 data-testid="settings-plex-retry"
-                onClick={() => void loadLinks()}
+                disabled={linksBusy}
+                onClick={() => {
+                  setLinksBusy(true);
+                  void loadLinks();
+                }}
               >
-                Try again
+                {linksBusy ? "Trying…" : "Try again"}
               </button>
             ) : !linksReady ? (
               <span data-testid="settings-plex-checking">Checking…</span>
@@ -381,7 +413,19 @@ export default function YouDevicesPage() {
           ) : null}
           {linkAuthorized ? (
             <form onSubmit={handleConfirmLinkPlex} data-testid="link-plex-confirm">
-              {!accountReady ? (
+              {accountError ? (
+                <>
+                  <ActionError message={accountError} testId="link-plex-account-load" />
+                  <button
+                    type="button"
+                    className="ghost"
+                    data-testid="link-plex-account-retry"
+                    onClick={() => void loadAccount()}
+                  >
+                    Try again
+                  </button>
+                </>
+              ) : !accountReady ? (
                 <p className="status status-secondary">Checking your account…</p>
               ) : needsPassword ? (
                 <label>
