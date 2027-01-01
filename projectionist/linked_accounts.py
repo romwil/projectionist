@@ -78,14 +78,23 @@ def plex_users_for_invite(db: Database, settings: Any) -> List[Dict[str, Any]]:
 
 
 def assert_plex_user_available(
-    db: Database, plex_user_id: Optional[str], *, except_user_id: Optional[str] = None
+    db: Database,
+    plex_user_id: Optional[str],
+    *,
+    except_user_id: Optional[str] = None,
+    except_invite_id: Optional[str] = None,
 ) -> None:
     cleaned = str(plex_user_id or "").strip()
     if not cleaned:
         return
     holder = db.get_user_by_plex_id(cleaned)
-    if holder is None:
+    if holder is not None:
+        if except_user_id and str(holder["id"]) == str(except_user_id):
+            return
+        raise ValueError("This Plex account is already linked to another member")
+    pending = db.pending_invite_for_plex_user(cleaned)
+    if pending is None:
         return
-    if except_user_id and str(holder["id"]) == str(except_user_id):
+    if except_invite_id and str(pending["id"]) == str(except_invite_id):
         return
-    raise ValueError("This Plex account is already linked to another member")
+    raise ValueError("This Plex account is already named on another invite")
