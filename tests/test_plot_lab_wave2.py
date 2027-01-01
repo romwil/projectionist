@@ -55,7 +55,7 @@ class LayeredEmbeddingTextTests(unittest.IsolatedAsyncioTestCase):
             text = await build_item_embedding_text(row)
             self.assertIn("PLOT:", text)
             self.assertIn("METADATA:", text)
-            self.assertIn("In a dystopian future, Deckard hunts synthetic humans.", text)
+            self.assertNotIn("In a dystopian future, Deckard hunts synthetic humans.", text)
             self.assertIn("Man has made his match", text)
             self.assertIn("A weary hunter confronts what it means to be human.", text)
             self.assertIn("Blade Runner", text)

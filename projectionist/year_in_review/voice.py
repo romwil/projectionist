@@ -23,6 +23,7 @@ _MAX_MEMORY_NOTES = 6
 _MAX_CHAT_SNIPPETS = 4
 _MAX_TITLE_FACTS = 12
 _OVERVIEW_CHARS = 180
+_MAX_GENRES = 6
 
 
 def _default_persona(db: Database, *, user_id: str) -> Dict[str, Any]:
@@ -73,7 +74,7 @@ def _title_facts(db: Database, reel: Mapping[str, Any]) -> List[Dict[str, str]]:
         rows = conn.execute(
             f"""
             SELECT rating_key, title, year, directors, "cast" AS cast_json,
-                   COALESCE(NULLIF(tmdb_overview, ''), NULLIF(summary, ''), NULLIF(llm_logline, '')) AS overview
+                   COALESCE(NULLIF(summary, ''), NULLIF(llm_logline, '')) AS overview
             FROM library_items
             WHERE rating_key IN ({placeholders})
             """,
@@ -242,6 +243,28 @@ def _apply_voice_payload(reel: Dict[str, Any], payload: Mapping[str, Any]) -> No
             recap["curator_note"] = closing
 
 
+def _number_lines(rollup: Mapping[str, Any]) -> List[str]:
+    """Totals beside each genre count, so a part is never taken for the whole."""
+    lines: List[str] = []
+    for noun, total, genres, extra in (
+        ("film finishes", rollup.get("movie_completions"), rollup.get("movie_genre_counts"), ""),
+        (
+            "episode finishes",
+            rollup.get("episode_completions"),
+            rollup.get("tv_genre_counts"),
+            f" ({rollup.get('unique_episodes') or 0} different episodes)",
+        ),
+    ):
+        if not total:
+            continue
+        top = sorted((genres or {}).items(), key=lambda kv: (-int(kv[1]), str(kv[0])))[:_MAX_GENRES]
+        line = f"{total} {noun}{extra}"
+        if top:
+            line += ". By genre: " + ", ".join(f"{name} {count}" for name, count in top)
+        lines.append(line)
+    return lines
+
+
 async def _generate_voice_async(
     db: Database,
     settings: Settings,
@@ -272,7 +295,7 @@ async def _generate_voice_async(
         if not isinstance(ch, dict):
             continue
         posters = ", ".join(
-            str(p.get("title") or "")
+            f"{p.get('title') or ''} ({p['stars']} stars)" if p.get("stars") is not None else str(p.get("title") or "")
             for p in (ch.get("posters") or [])[:8]
             if isinstance(p, dict)
         )
@@ -293,19 +316,22 @@ async def _generate_voice_async(
             bits.append(fact["overview"])
         facts_lines.append(" · ".join(str(b) for b in bits if b))
 
-    ratings = ((reel.get("rollup") or {}) if isinstance(reel.get("rollup"), dict) else {})
+    rollup = reel.get("rollup")
+    number_lines = _number_lines(rollup if isinstance(rollup, dict) else {})
     # Prefer signals already on reel chapters / recap context via honesty — ratings live in chapters.
     rating_bits = []
     for ch in reel.get("chapters") or []:
         if isinstance(ch, dict) and ch.get("kind") == "ratings":
             rating_bits.append(str(ch.get("body") or ""))
-    del ratings
 
     system = (
         f"You are {curator}, the household's personal Projectionist curator. "
         "Rewrite Year in Review chapter copy so it feels warm, personal, and specific. "
         "Keep every factual claim honest — do not invent finishes, ratings, or titles. "
-        "You may lightly reference plots/creators from the provided title facts. "
+        "A genre count is part of its total, and one title can count in several genres. "
+        "Never say all, every or only about a genre, and never work out new numbers. "
+        "Mention plots, directors and actors only as the title facts give them, never from memory, "
+        "and don't say how a title made the member feel. "
         "Prefer rated favorites over mere rewatches when both appear. "
         "Never mention Youth, private household members, or anything outside this member's year. "
         "Return ONLY JSON: "
@@ -317,10 +343,12 @@ async def _generate_voice_async(
         system += f"\n\nPersona guidance:\n{persona_prompt[:2500]}"
 
     user_prompt = (
-        f"Member display name: {reel.get('display_name') or 'friend'}\n"
+        f"Member: {reel.get('display_name') or 'no name known, so speak to them without one'}\n"
         f"Year: {year}\n"
         f"Chapters:\n" + "\n".join(chapter_lines) + "\n"
     )
+    if number_lines:
+        user_prompt += "Numbers:\n" + "\n".join(f"- {line}" for line in number_lines) + "\n"
     if facts_lines:
         user_prompt += "Title facts:\n" + "\n".join(f"- {line}" for line in facts_lines) + "\n"
     if rating_bits:

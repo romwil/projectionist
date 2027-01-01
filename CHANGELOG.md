@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Year in review says only what the numbers hold.** The curator was given a genre's count without the total, so it could claim that everything a member watched was of one genre. Both numbers are in the text now, and it is told not to stretch them or to add facts about a film from memory.
+- **Titles no longer in the library are left out of Year in review** instead of appearing as "Untitled". They still count in the totals.
+- **Year in review and letters no longer greet a member by a username** such as first.last. Without a chosen name they are written without one.
+- **The curator's line on Profile remembers last year.** Early in January it called long-time members newcomers. It is also no longer cut off in the middle of a word.
+- **Descriptions kept from TMDB no longer reach the AI model.** Year in review, one-line plots, Live channel drafts, seasonal rails, similarity and plot excerpts use your media server's own descriptions.
+
 ## [1.60.2] — 2027-01-01
 
 Facts about your library come from open sources, the curator reads before it answers, and the player's clock stays right.

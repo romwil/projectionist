@@ -381,10 +381,7 @@ class EnrichmentMixin:
 
     _LLM_LOGLINE_WHERE = """
         (llm_logline IS NULL OR llm_logline = '')
-        AND (
-          (summary IS NOT NULL AND summary != '')
-          OR (tmdb_overview IS NOT NULL AND tmdb_overview != '')
-        )
+        AND summary IS NOT NULL AND summary != ''
     """
 
     def items_needing_llm_logline(self, *, limit: int = 10) -> List[sqlite3.Row]:
@@ -394,7 +391,7 @@ class EnrichmentMixin:
                 conn.execute(
                     f"""
                     SELECT id, rating_key, media_type, title, year, summary,
-                           tmdb_overview, tagline, llm_logline
+                           tagline, llm_logline
                     FROM library_items
                     WHERE {self._LLM_LOGLINE_WHERE}
                     ORDER BY updated_at ASC

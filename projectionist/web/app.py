@@ -3192,6 +3192,7 @@ def get_year_in_review(year: int, user=Depends(get_current_user_dep)) -> Dict[st
         scrub_reel_for_youth,
         year_availability,
     )
+    from projectionist.member_names import greeting_name
     from projectionist.year_in_review.chapters import assemble_chapters
     from projectionist.year_in_review.recap import build_recap
     from projectionist.year_in_review.signals import collect_social_signals
@@ -3246,7 +3247,7 @@ def get_year_in_review(year: int, user=Depends(get_current_user_dep)) -> Dict[st
                 "reel": None,
             }
         signals = collect_social_signals(db, user_id=user_id, year=year)
-        ctx = {"display_name": member_name, **signals}
+        ctx = {"display_name": greeting_name(user_dict), **signals}
         cards = build_year_in_review_cards(
             db,
             user=user,
@@ -3259,7 +3260,7 @@ def get_year_in_review(year: int, user=Depends(get_current_user_dep)) -> Dict[st
             "schema_version": REEL_SCHEMA_VERSION,
             "year": int(year),
             "user_id": user_id,
-            "display_name": member_name,
+            "display_name": greeting_name(user_dict),
             "status": "ready",
             "honesty": {
                 "footnote": HONESTY_FOOTNOTE,

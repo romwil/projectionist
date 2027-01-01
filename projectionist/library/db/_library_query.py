@@ -92,9 +92,6 @@ class LibraryQueryMixin:
         placeholders = ", ".join("?" for _ in ids)
         with self.connect() as conn:
             cols = {row[1] for row in conn.execute("PRAGMA table_info(library_items)")}
-            overview_select = (
-                "tmdb_overview" if "tmdb_overview" in cols else "'' AS tmdb_overview"
-            )
             tagline_select = "tagline" if "tagline" in cols else "'' AS tagline"
             logline_select = (
                 "llm_logline" if "llm_logline" in cols else "'' AS llm_logline"
@@ -104,7 +101,7 @@ class LibraryQueryMixin:
             )
             rows = conn.execute(
                 f"""
-                SELECT id, summary, {overview_select}, {tagline_select},
+                SELECT id, summary, {tagline_select},
                        {logline_select}, {synopsis_select}
                 FROM library_items
                 WHERE id IN ({placeholders})
@@ -115,7 +112,6 @@ class LibraryQueryMixin:
         for row in rows:
             parts = [
                 str(row["summary"] or "").strip(),
-                str(row["tmdb_overview"] or "").strip(),
                 str(row["tagline"] or "").strip(),
                 str(row["long_synopsis"] or "").strip(),
                 str(row["llm_logline"] or "").strip(),

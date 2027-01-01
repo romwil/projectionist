@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from projectionist.async_bridge import run_sync
 from projectionist.config_store import Settings, validate_llm_settings
 from projectionist.llm_reply import reply_text
+from projectionist.member_names import greeting_name
 from projectionist.notifications.good_news import persona_from_db
 from projectionist.persona.display import curator_display_name
 from projectionist.persona.prompt import build_assembled_persona_prompt
@@ -16,6 +18,7 @@ from projectionist.profile_summary import (
     build_profile_summary,
     note_is_fresh,
     readable_note,
+    year_numbers,
     youth_chat_allowed,
 )
 from projectionist.year_in_review.voice import _default_persona
@@ -24,10 +27,25 @@ from projectionist.youth.chat_route import resolve_youth_chat_route
 logger = logging.getLogger(__name__)
 
 NOTE_MAX_CHARS = 220
+# Until April a year says too little about someone who was here last year.
+_EARLY_MONTHS = 3
+_ENOUGH_PLAYS = 3
+
+
+def _fit(note: str) -> str:
+    """Short enough to show, never cut inside a word."""
+    text = " ".join(str(note or "").split())
+    if len(text) <= NOTE_MAX_CHARS:
+        return text
+    head = text[:NOTE_MAX_CHARS]
+    end = max(head.rfind(mark) for mark in (". ", "! ", "? "))
+    if end > 0:
+        return head[: end + 1]
+    return head[: NOTE_MAX_CHARS - 1].rsplit(" ", 1)[0].rstrip(" ,;:—-") + "…"
 
 
 def _store_note(db: Any, *, user_id: str, note: str, generated_at: float) -> None:
-    cleaned = " ".join(str(note or "").split())[:NOTE_MAX_CHARS]
+    cleaned = _fit(note)
 
     def _write() -> None:
         with db.connect() as conn:
@@ -70,12 +88,31 @@ def _model_settings_for(user: Dict[str, Any], settings: Settings) -> Optional[Se
     return settings
 
 
+def _last_year(db: Any, *, user_id: str, summary: Dict[str, Any], now: float) -> Optional[Dict[str, Any]]:
+    """Last year's numbers while this year is too young to go by. None when there are none."""
+    this_year = int(summary["films"]) + int(summary["episodes"])
+    if datetime.fromtimestamp(now, tz=timezone.utc).month > _EARLY_MONTHS and this_year >= _ENOUGH_PLAYS:
+        return None
+    last = year_numbers(db, user_id=user_id, year=int(summary["year"]) - 1)
+    return last if last["films"] or last["episodes"] else None
+
+
+def _numbers_line(label: str, numbers: Dict[str, Any]) -> str:
+    return (
+        f"{label} ({numbers.get('year')}): {numbers.get('films')} films, "
+        f"{numbers.get('episodes')} episodes, {numbers.get('hours')} hours. "
+        f"Most-watched genre: {numbers.get('top_genre') or 'none yet'}. "
+        f"Longest streak: {numbers.get('longest_streak_days')} days."
+    )
+
+
 async def _generate_async(
     db: Any,
     settings: Settings,
     *,
     user: Dict[str, Any],
     summary: Dict[str, Any],
+    last_year: Optional[Dict[str, Any]] = None,
 ) -> str:
     from projectionist.agent.providers import get_chat_provider
     from projectionist.telemetry import PURPOSE_PROFILE_NOTE
@@ -90,17 +127,16 @@ async def _generate_async(
             persona_prompt = build_assembled_persona_prompt(dict(persona))
     except Exception:  # noqa: BLE001
         persona_prompt = ""
-    name = str(user.get("preferred_name") or user.get("display_name") or "friend").strip()
-    facts = (
-        f"Year {summary.get('year')}: {summary.get('films')} films, "
-        f"{summary.get('episodes')} episodes, {summary.get('hours')} hours. "
-        f"Most-watched genre: {summary.get('top_genre') or 'none yet'}. "
-        f"Longest streak: {summary.get('longest_streak_days')} days. "
-        f"Badges: {summary.get('badges')}."
-    )
+    lines = [f"Member: {greeting_name(user) or 'no name known, so write without one'}"]
+    if last_year:
+        lines.append(_numbers_line("Last year", last_year))
+    lines.append(_numbers_line("This year so far", summary))
+    lines.append(f"Badges: {summary.get('badges')}.")
+    if last_year:
+        lines.append("They are not new here. Go by last year; this year has only begun, so don't remark on how little is in it.")
     system = (
         f"You are {curator}, the household's Projectionist curator. "
-        "Write one warm sentence about this member, in your voice. "
+        "Write one warm sentence about this member, in your voice, at most 30 words. "
         "Use only the facts given. Do not invent titles, hours, or other people. "
         "Never mention Youth. Return only the sentence."
     )
@@ -108,7 +144,7 @@ async def _generate_async(
         system += f"\n\nPersona guidance:\n{persona_prompt[:2500]}"
     messages = [
         {"role": "system", "content": system},
-        {"role": "user", "content": f"Member: {name}\n{facts}"},
+        {"role": "user", "content": "\n".join(lines)},
     ]
     response = await tracked_chat(
         db,
@@ -138,9 +174,10 @@ def refresh_profile_note(
     if existing and not force and note_is_fresh(existing.get("generated_at"), now=stamp):
         return str(existing.get("note") or "")
     summary = build_profile_summary(db, settings, user=_UserView(user), now=stamp)
+    last_year = _last_year(db, user_id=user_id, summary=summary, now=stamp)
     try:
         note = run_sync(
-            _generate_async(db, model_settings, user=user, summary=summary)
+            _generate_async(db, model_settings, user=user, summary=summary, last_year=last_year)
         )
     except Exception:  # noqa: BLE001
         logger.warning("Profile curator note could not be generated")
@@ -148,7 +185,7 @@ def refresh_profile_note(
     if not note:
         return str((existing or {}).get("note") or "")
     _store_note(db, user_id=user_id, note=note, generated_at=stamp)
-    return note[:NOTE_MAX_CHARS]
+    return _fit(note)
 
 
 class _UserView:

@@ -574,7 +574,7 @@ def _candidate_dossier(scored: Mapping[str, Any]) -> Dict[str, Any]:
     except (TypeError, ValueError):
         view_count = 0
     watched = _timestamp_date(_value(row, "last_viewed_at", None))
-    synopsis = _one_line(_value(row, "summary", "") or _value(row, "tmdb_overview", ""))
+    synopsis = _one_line(_value(row, "summary", ""))
     return {
         "library_item_id": int(scored["library_item_id"]),
         "title": str(_value(row, "title", "") or ""),

@@ -25,6 +25,7 @@ from projectionist.mail.kit.model import (
     Title,
 )
 from projectionist.mail.links import front_door, kit_footer, notification_footer
+from projectionist.member_names import greeting_name
 from projectionist.youth.rating_gate import (
     content_rating_allowed,
     youth_ceiling_for,
@@ -130,7 +131,7 @@ def user_for(db: Any, user_id: str) -> Dict[str, Any]:
 
 
 def _user_first_name(user: Mapping[str, Any]) -> str:
-    return str(user.get("preferred_name") or user.get("display_name") or "there").strip() or "there"
+    return greeting_name(user) or "there"
 
 
 # ---- one title ---------------------------------------------------------------------

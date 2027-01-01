@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from projectionist.config_store import Settings
 from projectionist.library.db import Database
+from projectionist.member_names import greeting_name
 from projectionist.watch_tracker.rollups import build_year_rollup
 from projectionist.year_in_review import CONFIDENCE_NOTE, HONESTY_FOOTNOTE, REEL_SCHEMA_VERSION
 from projectionist.year_in_review.chapters import assemble_chapters
@@ -130,7 +131,7 @@ def build_reel_for_user(
     if str(user.get("role") or "") == "guest":
         raise ValueError("Guests do not receive Year in Review")
 
-    display_name = str(user.get("preferred_name") or user.get("display_name") or "friend").strip()
+    display_name = greeting_name(user)
     rollup = build_year_rollup(db, user_id=user_id, year=year)
     signals = collect_social_signals(db, user_id=user_id, year=year)
     ctx = {"display_name": display_name, **signals}

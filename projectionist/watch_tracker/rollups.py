@@ -105,7 +105,7 @@ def _prefetch_library_meta(
             ).fetchall():
                 key = str(row["rating_key"] or "").strip()
                 payload = {
-                    "title": str(row["title"] or "Untitled"),
+                    "title": str(row["title"] or ""),
                     "year": int(row["year"]) if row["year"] is not None else None,
                     "poster_url": row["poster_url"],
                     "genres": _parse_json_list(row["genres"]),
@@ -140,7 +140,7 @@ def _prefetch_library_meta(
                     if row["runtime_minutes"] is not None
                     else None,
                     "parent_rating_key": show_key,
-                    "title": str(row["show_title"] or "Show").strip(),
+                    "title": str(row["show_title"] or "").strip(),
                     "year": int(row["year"]) if row["year"] is not None else None,
                     "poster_url": row["poster_url"],
                     "genres": _parse_json_list(row["genres"]),
@@ -186,9 +186,9 @@ def _library_title(db: Database, rating_key: str, media_type: str) -> Dict[str, 
             (rating_key,),
         ).fetchone()
     if row is None:
-        return {"title": "Untitled", "year": None, "poster_url": None, "parent_rating_key": None}
+        return {"title": "", "year": None, "poster_url": None, "parent_rating_key": None}
     return {
-        "title": str(row["title"] or "Untitled"),
+        "title": str(row["title"] or ""),
         "year": int(row["year"]) if row["year"] is not None else None,
         "poster_url": row["poster_url"],
         "parent_rating_key": None,
@@ -350,7 +350,7 @@ def build_year_rollup(db: Database, *, user_id: str, year: int) -> YearRollup:
                     rating_key=rating_key,
                     media_type="movie",
                     parent_rating_key=None,
-                    title=str(meta.get("title") or "Untitled"),
+                    title=str(meta.get("title") or ""),
                     year=meta.get("year"),
                     poster_url=meta.get("poster_url"),
                     completed_at=completed_at,
@@ -370,7 +370,7 @@ def build_year_rollup(db: Database, *, user_id: str, year: int) -> YearRollup:
                     rating_key=rating_key,
                     media_type="movie",
                     parent_rating_key=None,
-                    title=str(meta.get("title") or "Untitled"),
+                    title=str(meta.get("title") or ""),
                     year=meta.get("year"),
                     poster_url=meta.get("poster_url"),
                     completed_at=completed_at,
@@ -398,12 +398,12 @@ def build_year_rollup(db: Database, *, user_id: str, year: int) -> YearRollup:
             episode_completions += 1
             unique_episodes.add(rating_key)
             unique_titles.add(show_key)
-            title = str(show.get("title") or ep.get("title") or "Show")
+            title = str(show.get("title") or ep.get("title") or "")
             year_val = show.get("year") if show.get("year") is not None else ep.get("year")
             poster = show.get("poster_url") if show else ep.get("poster_url")
             if not show and not ep:
                 fallback = _library_title(db, rating_key, "episode")
-                title = str(fallback.get("title") or "Show").split(" — ")[0]
+                title = str(fallback.get("title") or "").split(" — ")[0]
                 year_val = fallback.get("year")
                 poster = fallback.get("poster_url")
                 show_key = str(fallback.get("parent_rating_key") or show_key)
@@ -474,8 +474,12 @@ def build_year_rollup(db: Database, *, user_id: str, year: int) -> YearRollup:
             -int(d["last_completed_at_ms"]),
         )
 
-    top_movies = sorted(by_movie.values(), key=_rank_key)[:8]
-    top_shows = sorted(by_show.values(), key=_rank_key)[:8]
+    def _named(buckets: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        # A title that left the library still counts, but there is no name to show for it.
+        return sorted((d for d in buckets if d["title"]), key=_rank_key)
+
+    top_movies = _named(by_movie.values())[:8]
+    top_shows = _named(by_show.values())[:8]
 
     peak = peak_month(monthly)
     peak_titles: list[TitleRollup] = []
@@ -483,9 +487,7 @@ def build_year_rollup(db: Database, *, user_id: str, year: int) -> YearRollup:
         peak_m, _ = peak
         peak_titles = [
             _to_title(d)
-            for d in sorted(monthly_titles.get(peak_m, {}).values(), key=_rank_key)[
-                :PEAK_MONTH_TITLE_LIMIT
-            ]
+            for d in _named(monthly_titles.get(peak_m, {}).values())[:PEAK_MONTH_TITLE_LIMIT]
         ]
 
     total = len(rows)
