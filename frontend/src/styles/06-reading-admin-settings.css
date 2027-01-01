@@ -2,6 +2,8 @@
 .privacy-page .privacy-main {
   width: min(65ch, 100%);
   margin: 0 auto;
+  /* One column no wider than the page, so the wide tables scroll inside their frames. */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .privacy-page .privacy-jump-nav {
@@ -1421,19 +1423,22 @@
   margin: 0 0 var(--space-3);
 }
 
-.help-page .help-jump-nav {
+.help-page .help-jump-nav,
+.privacy-page .help-jump-nav {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3) var(--space-4);
   font-size: var(--text-sm);
 }
 
-.help-page .help-jump-nav a {
+.help-page .help-jump-nav a,
+.privacy-page .help-jump-nav a {
   color: var(--muted);
   text-decoration: none;
 }
 
-.help-page .help-jump-nav a:hover {
+.help-page .help-jump-nav a:hover,
+.privacy-page .help-jump-nav a:hover {
   color: var(--accent-ink);
 }
 

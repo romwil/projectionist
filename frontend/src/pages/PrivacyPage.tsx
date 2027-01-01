@@ -3,9 +3,8 @@ import { Link, useLocation } from "react-router-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import privacyMarkdown from "@docs/PRIVACY.md?raw";
-import BackLink from "../components/BackLink";
+import PublicPageBack from "../components/PublicPageBack";
 import AppShell from "../layouts/AppShell";
-import { ROUTES } from "../lib/backNav.js";
 import { slugify, targetIdFromHash } from "../lib/helpAnchors.js";
 
 const GITHUB_DOCS_BASE = "https://github.com/romwil/projectionist/tree/main/docs";
@@ -144,7 +143,7 @@ export default function PrivacyPage() {
       requireAuth={false}
       title="Privacy"
       eyebrow="How Projectionist handles your data"
-      actions={<BackLink fallbackTo={ROUTES.chat} testId="privacy-back" label="Back to chat" />}
+      actions={<PublicPageBack testId="privacy-back" />}
     >
       <main className="explore-main privacy-main">
         <nav className="privacy-jump-nav help-jump-nav" aria-label="Privacy shortcuts">

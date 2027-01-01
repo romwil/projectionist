@@ -18,6 +18,11 @@
 
 ### Fixed
 
+- **Owners hear about requests for an OK.** When a Youth member asked for a title, a request was held or someone asked to join, the message to the owner's bell and phone was refused by the database and lost. Antenna tuner alerts were lost the same way.
+- **Your curator has one name.** Search, Chat, Ask the curator and Year in review all use the curator you chose, or the household's name for it if you haven't.
+- **Privacy fits the screen**, its links at the top are apart, and a visitor is offered Sign in instead of Back to chat (on About too).
+- **Admin pages open directly.** A reload or a saved link to a page inside Admin answered "not found" before it was drawn.
+- **Smaller things:** one title on the Inbox, a question box in Chat that fits on a phone, and Live marked up as a page for screen readers.
 - **The curator reads the right Wikipedia page.** Pages were found by title alone, so a film named after an everyday word got the page about the word. They are now found by the film's IMDb or TMDB number through Wikidata, and a page found by name counts only if it is about a film or series of that year. Wrong pages already stored are cleared once and fetched again in the background, which can take a few days in a big library.
 - **The curator tells each member about their own watching.** With several members, its lookups read the watch marks of the owner's Plex account, so another member could be told the owner's plays, unwatched films and shows in progress as their own. Every lookup now answers from the signed-in member's own plays, and a final check covers each title and card in the answer. Someone with no plays yet is told so.
 - **The curator keeps the collection and your history apart.** How many of a director's films the library holds is no longer a sign of what you've watched or like.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatMessage, JsParam, LibraryItem } from "../api/types";
+import { getMyCuratorContext, type MyCuratorContext } from "../api/curatorPrefs";
 import {
   addWatchlistPin,
   createThread,
@@ -48,6 +49,7 @@ export function useCuratorThread(): UseCuratorThreadResult {
   const userInteractedRef = useRef(false);
 
   const [persona, setPersona] = useState<JsParam | null>(null);
+  const [myCurator, setMyCurator] = useState<MyCuratorContext | null>(null);
   const [voices, setVoices] = useState<JsParam[]>([]);
   const [activePersonaId, setActivePersonaId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string>(() => sessionId());
@@ -60,8 +62,8 @@ export function useCuratorThread(): UseCuratorThreadResult {
   const [savingKey, setSavingKey] = useState<string | null>(null);
 
   const identity = useMemo(
-    () => curatorPanelIdentity(persona, voices, activePersonaId),
-    [persona, voices, activePersonaId],
+    () => curatorPanelIdentity(persona, voices, activePersonaId, myCurator),
+    [persona, voices, activePersonaId, myCurator],
   );
 
   // Load curator persona + shared active chat thread.
@@ -70,13 +72,15 @@ export function useCuratorThread(): UseCuratorThreadResult {
     async function load() {
       setLoadingThread(true);
       try {
-        const [personaRes, voicesRes, threadsRes] = await Promise.all([
+        const [personaRes, voicesRes, threadsRes, myCuratorRes] = await Promise.all([
           getPersona().catch(() => null),
           getPersonas().catch(() => null),
           listThreads().catch(() => []),
+          getMyCuratorContext().catch(() => null),
         ]);
         if (cancelled) return;
         if (personaRes) setPersona(personaRes);
+        setMyCurator(myCuratorRes);
         const voiceList = Array.isArray(voicesRes?.personas)
           ? voicesRes.personas
           : Array.isArray(voicesRes)

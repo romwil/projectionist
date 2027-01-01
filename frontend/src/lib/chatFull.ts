@@ -11,6 +11,7 @@ import type {
   JsParam,
   LibraryItem,
 } from "../api/types";
+import { curatorDisplayName } from "./curatorName";
 import { curatorPanelIdentity } from "./curatorPanel";
 import { pickTitlePath, warnUnlinkedPickOnce } from "./titleLinks";
 
@@ -212,7 +213,11 @@ export function resolveChatCuratorProfile(
       curatorCtx.curators.find((c) => c.id === curatorCtx.activeCuratorId) ||
       curatorCtx.curators[0];
     if (match) {
-      const name = String(match.name || "Your curator").trim() || "Your curator";
+      // Nobody chosen: the household's name for the curator, as everywhere else.
+      const unchosen = !curatorCtx.userCuratorId && match.id === curatorCtx.activeCuratorId;
+      const name = unchosen
+        ? curatorDisplayName(persona, match)
+        : String(match.name || "").trim() || "Your curator";
       return {
         id: match.id,
         name,
