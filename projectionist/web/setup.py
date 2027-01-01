@@ -1043,6 +1043,12 @@ def preserve_omitted_ask_delete_confirmation(
         )
 
 
+def preserve_tmdb_switch(payload: Any, existing: Settings, merged: Dict[str, Any]) -> None:
+    """A save that leaves the switch out keeps it."""
+    if "tmdb_enabled" not in getattr(payload, "model_fields_set", set()):
+        merged["tmdb_enabled"] = bool(getattr(existing, "tmdb_enabled", False))
+
+
 def preserve_arrivals_settings(
     payload: Any,
     existing: Settings,

@@ -19,6 +19,7 @@ def register_setup_routes(app):
         merge_requests_settings_payload,
         preserve_apprise_security_notices,
         preserve_arrivals_settings,
+        preserve_tmdb_switch,
         preserve_backup_settings,
         preserve_engine_settings,
         preserve_mcp_remote,
@@ -273,6 +274,7 @@ def register_setup_routes(app):
         merge_live_settings_payload(payload, existing, merged)
         preserve_omitted_ask_delete_confirmation(payload, existing, merged)
         preserve_arrivals_settings(payload, existing, merged)
+        preserve_tmdb_switch(payload, existing, merged)
         preserve_engine_settings(payload, existing, merged)
         preserve_network_settings(payload, existing, merged)
         preserve_backup_settings(existing, merged)

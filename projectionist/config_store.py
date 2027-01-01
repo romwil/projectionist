@@ -1215,6 +1215,8 @@ class Settings:
                 "arrivals_new_episode_cards",
             }:
                 filtered[key] = _settings_flag(value, True)
+            elif key == "tmdb_enabled":
+                filtered[key] = _settings_flag(value, False)
             elif key in {"webhook_base_url", "plex_webhook_registered_origin"}:
                 from projectionist.web.addresses import sanitize_stored_webhook_base_url
 

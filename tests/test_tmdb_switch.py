@@ -52,6 +52,11 @@ class TmdbSwitchTests(unittest.TestCase):
         self.assertTrue(Settings.from_mapping({"tmdb_enabled": True}).tmdb_enabled)
         self.assertFalse(Settings.from_mapping({}).tmdb_enabled)
 
+    def test_a_hand_written_switch_means_what_it_says(self) -> None:
+        for written, on in (("false", False), ("0", False), (None, False), ("true", True), (True, True)):
+            kept = Settings.from_mapping({"tmdb_enabled": written, "tmdb_api_key": "k"})
+            self.assertEqual(bool(kept.active_tmdb_key), on, written)
+
     def test_a_household_without_tmdb_is_ready(self) -> None:
         status = build_setup_status(Settings(plex_url="http://plex.example", plex_token="t"))
         self.assertTrue(status["ready_to_curate"])

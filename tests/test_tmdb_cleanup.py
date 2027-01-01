@@ -143,7 +143,7 @@ class TmdbCleanupTests(unittest.TestCase):
     def test_research_notes_from_tmdb_go_and_later_ones_stay(self) -> None:
         self.sql("INSERT INTO memory_entities (id, entity_type, name, created_at, updated_at) "
                  "VALUES ('e', 'person', 'Pat', 1, 1)")
-        for key, when in (("old", OLD), ("new", NOW + 60)):
+        for key, when in (("old", OLD), ("new", time.time() + 60)):
             self.sql("INSERT INTO memory_snapshots VALUES (?, 'e', '{\"tmdb_id\": 7}', '[\"tmdb\"]', ?, ?)", key, when, when)
         self.sql("INSERT INTO memory_relations VALUES ('r', 'e', 'e', 'x', 'old', 1)")
         self.switch()
@@ -155,7 +155,7 @@ class TmdbCleanupTests(unittest.TestCase):
         folder = self.data / "library-art-cache"
         folder.mkdir()
         self.switch()
-        for name, stored in (("before", NOW - 86400), ("after", NOW + 60)):
+        for name, stored in (("before", NOW - 86400), ("after", time.time() + 60)):
             (folder / f"{name}.jpg").write_bytes(b"x")
             (folder / f"{name}.meta.json").write_text(json.dumps({"stored_at": stored, "body": f"{name}.jpg"}))
         self.clean()
@@ -175,6 +175,14 @@ class TmdbCleanupRouteTests(_Household):
     def _asked(self) -> bool:
         overview = build_owner_ops_overview(self.db, Settings(), self.data_dir, None)
         return any(row["id"] == "tmdb-data" for row in overview["needs_attention"])
+
+    def test_a_save_that_leaves_the_tmdb_switch_out_keeps_it(self) -> None:
+        client = self._client_for("owner")
+        path = self.data_dir / "settings.json"
+        for sent, on in (({"tmdb_enabled": True}, True), ({"tv_page_size": 60}, True), ({"tmdb_enabled": False}, False)):
+            answer = client.put("/api/settings", json=sent)
+            self.assertEqual(answer.status_code, 200, answer.text)
+            self.assertEqual(Settings.load(path).tmdb_enabled, on, sent)
 
     def test_the_owner_is_asked_once_and_must_confirm(self) -> None:
         client = self._client_for("owner")
