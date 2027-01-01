@@ -53,6 +53,12 @@ describe("join page copy and onboarding helpers (GRO-009 / 11h)", () => {
     assert.doesNotMatch(lede, /passkey/i);
   });
 
+  it("a Plex-only matched invite still names Plex as the way in", () => {
+    const methods = joinMethods(["plex"], ["plex"]);
+    const lede = joinLede({ loading: false, hasInvite: true, methods, plexMatched: true });
+    assert.equal(lede, "Sign in with Plex to join.");
+  });
+
   it("SSO without Plex does not mention Plex", () => {
     const methods = joinMethods(["oidc", "local"], ["oidc", "local"]);
     assert.doesNotMatch(joinLede({ loading: false, hasInvite: true, methods }), /plex/i);
