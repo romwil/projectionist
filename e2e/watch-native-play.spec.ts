@@ -80,6 +80,8 @@ type Stub = {
   diesStarting?: boolean;
   endOfChain?: boolean;
   undecodable?: boolean;
+  /** The next stream can't be read either. This is where the third one begins; it takes a while to open. */
+  undecodableTwice?: { startMs: number };
   /** A prepared file: every stream is the whole film, beginning at 0:00. */
   wholeFilm?: boolean;
   /** How far before the place asked for a new stream begins (Plex cuts every ten seconds). */
@@ -227,12 +229,14 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
       const body = req.postDataJSON();
       calls.failed.push(body);
       version += 1;
+      const third = opts.undecodableTwice && calls.failed.length === 2 ? opts.undecodableTwice : null;
+      if (third) await new Promise<void>((resolve) => setTimeout(resolve, 6_000));
       await json(
         200,
         sessionBody("nat-1", version, {
           backend: "plex",
           plan: "transcode",
-          start_offset_ms: Number(body.position_ms || 0),
+          start_offset_ms: third ? third.startMs : Number(body.position_ms || 0),
           swaps: [{ from: "file:remux", to: "plex:transcode", at_ms: Number(body.position_ms || 0), reason: `player_${body.reason}` }],
         }),
       );
@@ -257,7 +261,9 @@ async function stubNative(page: Page, opts: Stub = {}): Promise<Calls> {
       await json(404, { detail: "This playlist was replaced by a seek." });
       return;
     }
-    if (url.pathname.endsWith("/media.m3u8") && opts.undecodable && calls.failed.length === 0) {
+    const unreadable = opts.undecodableTwice ? 2 : opts.undecodable ? 1 : 0;
+    if (url.pathname.endsWith("/media.m3u8") && calls.failed.length < unreadable) {
+      if (calls.failed.length === 1) await new Promise<void>((resolve) => setTimeout(resolve, 8_000));
       // A media playlist this player can't parse: hls.js raises a fatal levelParsingError.
       await route.fulfill({ status: 200, contentType: "application/vnd.apple.mpegurl", body: "not a playlist\n" });
       return;
@@ -692,6 +698,27 @@ test.describe("Watch → Native Play session", () => {
     await expect.poll(() => calls.master, { timeout: 15_000 }).toBeGreaterThan(1);
     expect(calls.opens.length).toBe(1);
     expect(calls.libraryStarts).toBe(0);
+  });
+
+  test("two takeovers in a row: the clock counts from where the last stream begins", async ({ page }) => {
+    test.setTimeout(60_000);
+    // The wait for the first new stream's picture runs out while the server opens the second.
+    const calls = await stubNative(page, {
+      media: MEDIA_GROWING,
+      undecodableTwice: { startMs: 2_399_000 },
+      session: { view_offset_ms: 2_410_000, start_offset_ms: 2_408_000, position_ms: 2_410_000, can_resume: true },
+    });
+    await openWatch(page);
+    await page.getByRole("button", { name: /^resume/i }).first().click();
+    await expect.poll(() => calls.segments.length, { timeout: 40_000 }).toBeGreaterThan(0);
+    expect(calls.failed.length).toBe(2);
+    await showPictureAt(page, 11);
+    await page.evaluate(() => {
+      const video = document.querySelector("video");
+      video?.dispatchEvent(new Event("playing"));
+      video?.dispatchEvent(new Event("timeupdate"));
+    });
+    await expect(page.getByTestId("pl-elapsed")).toHaveText("40:10");
   });
 
   test("a ready session with no picture is rebuilt, then moved on, then explained", async ({ page }) => {

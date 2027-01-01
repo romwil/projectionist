@@ -2771,6 +2771,8 @@ export default function LibraryPlayer({
       setSeeking(false);
       return;
     }
+    // An earlier stream's wait for a picture must not run out on this one.
+    clearSeekPaintTimer();
     seekCommittedMsRef.current = offsetMs;
     setSeeking(true);
     try {

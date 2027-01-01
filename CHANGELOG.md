@@ -26,6 +26,7 @@
 - **The curator keeps the collection and your history apart.** How many of a director's films the library holds is no longer a sign of what you've watched or like.
 - **The clock is right after a skip when Plex plays the film.** Plex can begin up to about 20 seconds before the place asked for, and the clock, downloaded subtitles and the saved place ran ahead by that much. The player now knows where the stream begins and goes to the place you chose.
 - **The clock stays right when Plex takes over mid-film.** Plex's part was added to a stream that had failed, though it begins earlier: some seconds were shown again and the clock ran ahead from there. The film now goes on in a new stream at the place you were watching, after a short reload. The web player also finds the new stream after a server restart, where it used to keep asking for the old one.
+- **The clock is right after two takeovers in a row.** When a film moved to another stream twice while starting, the wait for the first one could run out on the second, and the clock ran up to 10 seconds ahead of the picture.
 
 ## [1.60.1] — 2026-12-31
 
