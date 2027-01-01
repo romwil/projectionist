@@ -102,7 +102,10 @@ class UsersAuthMixin:
                     seerr_user_id, seerr_permissions, created_at, last_login_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(plex_user_id) DO UPDATE SET
-                    display_name = excluded.display_name,
+                    display_name = CASE
+                        WHEN users.auth_method IN ('local', 'oidc') THEN users.display_name
+                        ELSE excluded.display_name
+                    END,
                     email = excluded.email,
                     avatar_url = excluded.avatar_url,
                     seerr_user_id = COALESCE(excluded.seerr_user_id, users.seerr_user_id),

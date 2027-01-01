@@ -28,6 +28,7 @@
       "device_pairing": 1,
       "holiday_shelves": 1,
       "household_addresses": 1,
+      "linked_accounts": 1,
       "live_studio": 1,
       "native_sign_in": 1,
       "owner_code": 1,
