@@ -353,6 +353,14 @@ test("no-results state promotes Search beyond and offers Ask Curator; 503 degrad
   await expect(page.getByText(/couldn’t reach the wider catalogue|isn’t available/i)).toBeVisible();
 });
 
+/** Until the icon font is in, axe reads an icon's name as text on the button. */
+async function iconsReady(page: Page) {
+  await page.evaluate(async () => {
+    await document.fonts.load('24px "Material Symbols Outlined"', "close");
+    await document.fonts.ready;
+  });
+}
+
 test("accessibility: desktop and phone pass axe WCAG 2.1 AA in both themes", async ({ page }) => {
   for (const theme of ["lights-down", "lights-up"] as const) {
     await stubSearchShell(page, theme);
@@ -362,6 +370,7 @@ test("accessibility: desktop and phone pass axe WCAG 2.1 AA in both themes", asy
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/search");
     await expect(page.getByTestId("search-idle")).toBeVisible();
+    await iconsReady(page);
     const idleAudit = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
       .analyze();
@@ -369,6 +378,7 @@ test("accessibility: desktop and phone pass axe WCAG 2.1 AA in both themes", asy
 
     await page.goto("/search?q=harbor%20signal");
     await expect(page.getByTestId("search-top-match")).toBeVisible();
+    await iconsReady(page);
     const resultsAudit = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
       .analyze();
@@ -381,6 +391,7 @@ test("accessibility: desktop and phone pass axe WCAG 2.1 AA in both themes", asy
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/search?q=harbor%20signal");
   await expect(page.getByTestId("search-top-match")).toBeVisible();
+  await iconsReady(page);
   const phoneAudit = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();

@@ -54,23 +54,7 @@ import RemovalSummaryDialog from "../RemovalSummaryDialog";
 import { useAuthGate } from "../UserMenu";
 import { LibrarySegmented, LibrarySelect } from "./LibraryControls";
 import LibraryPosterCard from "./LibraryPosterCard";
-
-const PHONE_QUERY = "(max-width: 700px)";
-
-function usePhone(): boolean {
-  const [phone, setPhone] = useState(() =>
-    typeof window !== "undefined" && window.matchMedia ? window.matchMedia(PHONE_QUERY).matches : false,
-  );
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return undefined;
-    const query = window.matchMedia(PHONE_QUERY);
-    const onChange = () => setPhone(query.matches);
-    onChange();
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
-  return phone;
-}
+import { usePhone } from "../../hooks/usePhone";
 
 type Facets = { genres: string[]; decades: string[]; languages: { code: string; label: string }[] };
 

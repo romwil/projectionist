@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Trailer opens the title's page of trailers on TMDB**, in a new tab. Trailers used to play in a window here, which needed data from TMDB. The button is a plain link now: nothing is asked of TMDB until you press it, and it shows for every film and series whose TMDB number we know.
+
+### Fixed
+
+- **Owners hear about requests for an OK.** When a Youth member asked for a title, a request was held or someone asked to join, the message to the owner's bell and phone was refused by the database and lost. Antenna tuner alerts were lost the same way.
+- **Your curator has one name.** Search, Chat, Ask the curator and Year in review all use the curator you chose, or the household's name for it if you haven't.
+- **Privacy fits the screen**, its links at the top are apart, and a visitor is offered Sign in instead of Back to chat (on About too).
+- **Admin pages open directly.** A reload or a saved link to a page inside Admin answered "not found" before it was drawn.
+- **Smaller things:** one title on the Inbox, a question box in Chat that fits on a phone, and Live marked up as a page for screen readers.
+
 ## [1.60.2] — 2027-01-01
 
 Facts about your library come from open sources, the curator reads before it answers, and the player's clock stays right.
@@ -12,10 +24,6 @@ Facts about your library come from open sources, the curator reads before it ans
 - **Each member hears only about their own watching.**
 - **The player's clock stays right** after a skip, a resume, or when Plex takes over.
 - **TMDB is optional and off.** Your library is read again by itself after the update, and films can start slowly for about 15 minutes meanwhile.
-
-### Changed
-
-- **Trailer opens the title's page of trailers on TMDB**, in a new tab. Trailers used to play in a window here, which needed data from TMDB. The button is a plain link now: nothing is asked of TMDB until you press it, and it shows for every film and series whose TMDB number we know.
 
 ### Changed
 

@@ -49,6 +49,7 @@ DELIVERY_KIND_TO_PREF_KIND: Dict[str, str] = {
     "household-message": "household_message",
     "account": "security",
     "live-studio": "curator_note",
+    "live-antenna": "household_message",
     "approval": "household_message",
     "year-in-review": "arrival",
 }

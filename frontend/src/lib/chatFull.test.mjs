@@ -155,3 +155,19 @@ test("resolveChatCuratorProfile prefers member curator from /api/curators contex
   assert.equal(chatFullSuggestions(false).length, 3);
   assert.equal(chatFullSuggestions(true).length, 3);
 });
+
+test("resolveChatCuratorProfile names the member's curator as the server does", () => {
+  const ctx = {
+    curators: [{ id: "c-1", name: "Maren" }, { id: "c-2", name: "Alden" }],
+    defaultCuratorId: "c-1",
+    defaultYouthCuratorId: "c-1",
+    userCuratorId: null,
+    activeCuratorId: "c-1",
+    curatorName: "Roger",
+    isYouth: false,
+    isOwner: false,
+  };
+  assert.equal(resolveChatCuratorProfile(ctx, null, []).name, "Roger");
+  // A conversation held with another voice keeps that voice's name.
+  assert.equal(resolveChatCuratorProfile(ctx, null, [], "c-2").name, "Alden");
+});

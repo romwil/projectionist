@@ -252,7 +252,6 @@ export default function InboxPage() {
       <main className="explore-main inbox-main">
         {showListFilters ? (
           <header className="inbox-toolbar">
-            <h2>Inbox</h2>
             <div className="inbox-toolbar-controls">
               <label className="inbox-field">
                 <span>Show</span>

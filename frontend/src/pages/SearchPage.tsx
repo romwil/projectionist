@@ -21,7 +21,8 @@ import {
   beyondStatusForResult,
   normalizeExternalResults,
 } from "../lib/beyondSearch";
-import { curatorDisplayName } from "../lib/curatorName";
+import { getMyCuratorContext, type MyCuratorContext } from "../api/curatorPrefs";
+import { memberCuratorName } from "../lib/curatorName";
 import { evictDeletedItemsFromList, subscribeLibraryItemsDeleted } from "../lib/exploreHubCache.js";
 import {
   SEARCH_DEBOUNCE_MS,
@@ -82,6 +83,7 @@ export default function SearchPage() {
 
   const [features, setFeatures] = useState<Features | null>(null);
   const [persona, setPersona] = useState<Record<string, unknown> | null>(null);
+  const [myCurator, setMyCurator] = useState<MyCuratorContext | null>(null);
   const [genres, setGenres] = useState<string[]>([]);
 
   const [recentSearches, setRecentSearches] = useState<string[]>(() =>
@@ -157,6 +159,11 @@ export default function SearchPage() {
     getPersona()
       .then((p) => {
         if (active && p && typeof p === "object") setPersona(p as Record<string, unknown>);
+      })
+      .catch(() => {});
+    getMyCuratorContext()
+      .then((ctx) => {
+        if (active) setMyCurator(ctx);
       })
       .catch(() => {});
     getLibraryAggregate("genre", { topExamples: 0 })
@@ -391,7 +398,7 @@ export default function SearchPage() {
     }
   }
 
-  const curatorName = curatorDisplayName(persona);
+  const curatorName = memberCuratorName(myCurator, persona);
   const starters = useMemo(() => resolveSearchStarters(persona), [persona]);
 
   const multiUserEnabled = Boolean(features?.multi_user_enabled ?? auth.multiUserEnabled);

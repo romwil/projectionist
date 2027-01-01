@@ -18,6 +18,15 @@ export function curatorDisplayName(persona?: JsParam | null, activeVoice?: JsPar
   return GENERIC_CURATOR_NAME;
 }
 
+/** The name the server gives this member's curator, else the household's. */
+export function memberCuratorName(
+  mine: { curatorName?: string; activeCuratorId?: string } | null | undefined,
+  persona?: JsParam | null,
+  voice?: JsParam | null,
+): string {
+  return String(mine?.curatorName || "").trim() || curatorDisplayName(persona, voice);
+}
+
 /** Same name for use mid-sentence ("so your curator can't reply"). */
 export function curatorNameInSentence(name: string): string {
   return name === GENERIC_CURATOR_NAME ? "your curator" : name;

@@ -88,6 +88,7 @@ const KIND_ICONS: Record<string, string> = {
   "year-in-review": "calendar_month",
   "household-message": "campaign",
   "live-studio": "live_tv",
+  "live-antenna": "settings_input_antenna",
   approval: "how_to_reg",
   "owner-alert": "error",
 };

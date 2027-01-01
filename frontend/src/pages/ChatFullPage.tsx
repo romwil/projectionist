@@ -18,6 +18,7 @@ import {
   updateThreadTitle,
 } from "../api/client";
 import { executeSlashCommand, parseSlashCommand } from "../lib/slashCommands.js";
+import { usePhone } from "../hooks/usePhone";
 import { getMyCuratorContext, type MyCuratorContext } from "../api/curatorPrefs";
 import Poster from "../components/Poster";
 import TitleDetailLink from "../components/TitleDetailLink";
@@ -60,6 +61,7 @@ export default function ChatFullPage() {
   const consumedAskRef = useRef<string | null>(null);
   const userInteractedRef = useRef(false);
 
+  const phone = usePhone();
   const [curatorCtx, setCuratorCtx] = useState<MyCuratorContext | null>(null);
   const [persona, setPersona] = useState<JsParam | null>(null);
   const [voices, setVoices] = useState<JsParam[]>([]);
@@ -985,7 +987,7 @@ export default function ChatFullPage() {
                 className="cf-composer-input"
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
-                placeholder={`Ask ${curator.name} anything about the collection…`}
+                placeholder={phone ? `Ask ${curator.name}…` : `Ask ${curator.name} anything about the collection…`}
                 aria-label={`Ask ${curator.name} anything about the collection`}
                 data-testid="composer-input"
                 disabled={sending}

@@ -51,7 +51,7 @@ class H1ShellExtractTests(unittest.TestCase):
         self.assertTrue(callable(register_chat_routes))
         paths = {getattr(route, "path", None) for route in spa_router.routes}
         self.assertIn("/chat", paths)
-        self.assertIn("/admin/{section}", paths)
+        self.assertIn("/admin/{section:path}", paths)
         self.assertIn("/settings/{section}", paths)
         self.assertIn("/watch/{rating_key}", paths)
         self.assertIn("/watch/{rating_key}/popout", paths)
