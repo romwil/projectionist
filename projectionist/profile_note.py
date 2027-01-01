@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
@@ -26,6 +27,8 @@ from projectionist.youth.chat_route import resolve_youth_chat_route
 logger = logging.getLogger(__name__)
 
 NOTE_MAX_CHARS = 220
+# The line speaks to one member and names no one else, so any of these is a guess about them.
+_GENDERED = re.compile(r"\b(he|she|him|her|his|hers|himself|herself)\b", re.I)
 # Until April a year says too little about someone who was here last year.
 _EARLY_MONTHS = 3
 _ENOUGH_PLAYS = 3
@@ -136,6 +139,7 @@ async def _generate_async(
     system = (
         f"You are {curator}, the household's Projectionist curator. "
         "Write one warm sentence about this member, in your voice, at most 30 words. "
+        "Speak to them as you, and never guess their gender. "
         "Use only the facts given. Do not invent titles, hours, or other people. "
         "Never mention Youth. Return only the sentence."
     )
@@ -175,9 +179,16 @@ def refresh_profile_note(
     summary = build_profile_summary(db, settings, user=_UserView(user), now=stamp)
     last_year = _last_year(db, user_id=user_id, summary=summary, now=stamp)
     try:
-        note = run_sync(
-            _generate_async(db, model_settings, user=user, summary=summary, last_year=last_year)
-        )
+        note = ""
+        for _attempt in range(2):
+            line = run_sync(
+                _generate_async(db, model_settings, user=user, summary=summary, last_year=last_year)
+            )
+            if _GENDERED.search(line):
+                continue
+            note = line
+            if len(line) <= NOTE_MAX_CHARS:
+                break
     except Exception:  # noqa: BLE001
         logger.warning("Profile curator note could not be generated")
         return str((existing or {}).get("note") or "")

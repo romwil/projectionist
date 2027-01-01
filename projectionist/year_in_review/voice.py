@@ -213,6 +213,32 @@ def _extract_json_object(raw: str) -> Dict[str, Any]:
             return {}
 
 
+_GENRE_NUMBERS = {
+    "movie_genre": ("movie_genre_counts", "movie_completions"),
+    "tv_genre": ("tv_genre_counts", "episode_completions"),
+}
+_WHOLE = re.compile(r"\b(all|every|only|entire|entirely|exclusively)\b[^.!?]*\b(finish\w*|episodes?|films?|movies?)\b", re.I)
+
+
+def _held_to_the_numbers(chapter: Mapping[str, Any], body: str, rollup: Mapping[str, Any]) -> str:
+    """The model is told not to take a genre for the whole year, and sometimes does. Sentences
+    that do are dropped, and the standard line with both numbers takes their place."""
+    fields = _GENRE_NUMBERS.get(str(chapter.get("kind") or ""))
+    counts = (rollup.get(fields[0]) or {}) if fields else {}
+    if not fields or not counts:
+        return body
+    top, total = max(int(n) for n in counts.values()), int(rollup.get(fields[1]) or 0)
+    numbers = set(re.findall(r"\d+", body.replace(",", "")))
+    if top >= total or (str(total) in numbers and not _WHOLE.search(body)):
+        return body
+    kept = [
+        sentence
+        for sentence in re.split(r"(?<=[.!?])\s+", body)
+        if not _WHOLE.search(sentence) and str(top) not in re.findall(r"\d+", sentence.replace(",", ""))
+    ]
+    return " ".join([str(chapter.get("body") or ""), *kept]).strip()
+
+
 def _apply_voice_payload(reel: Dict[str, Any], payload: Mapping[str, Any]) -> None:
     chapters = list(reel.get("chapters") or [])
     by_id = {
@@ -229,7 +255,7 @@ def _apply_voice_payload(reel: Dict[str, Any], payload: Mapping[str, Any]) -> No
         target = by_id.get(chapter_id)
         if not target or not body:
             continue
-        target["body"] = body
+        target["body"] = _held_to_the_numbers(target, body, reel.get("rollup") or {})
         if title:
             target["title"] = title
     recap = reel.get("recap")
