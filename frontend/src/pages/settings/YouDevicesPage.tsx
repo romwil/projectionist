@@ -288,7 +288,7 @@ export default function YouDevicesPage() {
         lead="not ways to sign in"
       >
         {linksError ? (
-          <ActionError message={linksError} testId="settings-linked-error" />
+          <ActionError message={linksError} testId="settings-linked-load" />
         ) : !linksReady ? (
           <p className="status status-secondary">Checking linked accounts…</p>
         ) : links.length === 0 ? (
