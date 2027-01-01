@@ -371,7 +371,7 @@ If you don't have a link yet, use **Need an invite?** on `/login`. The owner see
 
 **Passkeys.** When the household offers them, **Sign in with a passkey** is first on the login page. Add one under **You → Sign-in & devices → How you sign in**. Name it, then use Face ID, Touch ID, or a security key. A passkey only works on this household's configured address.
 
-**Linked accounts.** **You → Sign-in & devices → Linked accounts** lists Plex and Seerr. Those are not ways to sign in. Unlinking removes the saved token from this server. Watch history still follows the Plex user your household matched. Connect Plex later only if you want your watchlist, and it cannot replace the user the owner already picked.
+**Linked accounts.** **You → Sign-in & devices → Linked accounts** lists Plex and Seerr. Those are not ways to sign in. A password or household sign-in stays the way in, even when the owner matched a Plex user. Unlinking removes the saved token from this server. Watch history still follows the Plex user your household matched. Connect Plex later only if you want your watchlist, and it cannot replace the user the owner already picked.
 
 **Changing your password.** If you signed in with a username and password (not Plex or SSO), **You → Sign-in & devices → Password** lets you set a new one. Changing it signs out every other device that is signed in as you — a shared tablet or a phone you lost stays logged out.
 
