@@ -185,6 +185,15 @@ class LinkedAccountTests(unittest.TestCase):
         )
         self.assertEqual(second.status_code, 400, second.text)
         self.assertIn("already named", second.json()["detail"])
+        with patch(
+            "projectionist.connectors.plex_account.fetch_plex_household_users",
+            return_value=[{"id": "91", "name": "reserved.example", "source": "home"}],
+        ):
+            listed = self.client.get("/api/admin/plex-users")
+        self.assertEqual(listed.status_code, 200, listed.text)
+        reserved = listed.json()["items"][0]
+        self.assertEqual(reserved["available"], False)
+        self.assertEqual(reserved["linked_to"], "a pending invite")
 
     def test_connect_later_cannot_replace_the_owner_pick(self) -> None:
         from projectionist.web.auth import _hash_password
@@ -220,3 +229,30 @@ class LinkedAccountTests(unittest.TestCase):
             )
         self.assertEqual(linked.status_code, 409, linked.text)
         self.assertEqual(linked.json()["detail"], OWNER_PICK_DETAIL)
+
+    def test_oidc_member_can_link_plex_while_signed_in(self) -> None:
+        from projectionist.web.jobs import get_job_manager
+        from projectionist.web.session_tokens import SESSION_COOKIE_NAME, create_session_token
+
+        db = get_job_manager().db
+        db.upsert_oidc_user(oidc_sub="sso-maya", display_name="maya", role="member")
+        self.client.cookies.set(SESSION_COOKIE_NAME, create_session_token("oidc-sso-maya"))
+        with (
+            patch(
+                "projectionist.web.auth.fetch_plex_pin",
+                return_value={"authToken": "oidc-plex-token"},
+            ),
+            patch(
+                "projectionist.web.auth.fetch_plex_account",
+                return_value={"id": 55, "title": "Maya Plex"},
+            ),
+            patch("projectionist.web.auth._require_pin_nonce"),
+        ):
+            linked = self.client.post(
+                "/api/auth/plex/link",
+                json={"pin_id": 3, "password": ""},
+            )
+        self.assertEqual(linked.status_code, 200, linked.text)
+        self.assertTrue(linked.json()["linked"])
+        self.assertEqual(str(db.get_user("oidc-sso-maya")["plex_user_id"]), "55")
+        self.assertTrue(db.get_user_plex_token_enc("oidc-sso-maya"))

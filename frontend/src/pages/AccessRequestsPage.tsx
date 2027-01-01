@@ -269,7 +269,9 @@ export default function AccessRequestsPage() {
       <div className="ay-page-head">
         <header className="settings-page-header" data-testid="access-requests-header">
           <h1 className="settings-page-title">Invites &amp; requests</h1>
-          <p className="settings-page-lead">Who can get in. Sign-in methods live on People → Sign-in.</p>
+          <p className="settings-page-lead">
+            Who can get in. Sign-in methods live on People → Sign-in.
+          </p>
         </header>
         <button
           type="button"
@@ -439,7 +441,11 @@ export default function AccessRequestsPage() {
                       />
                       <span>{plex.name}</span>
                       <span style={{ marginLeft: "auto" }}>
-                        {blocked ? `linked to ${plex.linked_to || "another member"}` : "on your Plex server"}
+                        {blocked
+                          ? plex.linked_to === "a pending invite"
+                            ? "already named on an invite"
+                            : `linked to ${plex.linked_to || "another member"}`
+                          : "on your Plex server"}
                       </span>
                     </label>
                   );
@@ -520,7 +526,9 @@ export default function AccessRequestsPage() {
                   <tbody>
                     {items.map((item) => {
                       const opts = optionsFor(item.id);
-                      const initial = (item.display_name || item.email || "?").charAt(0).toUpperCase();
+                      const initial = (item.display_name || item.email || "?")
+                        .charAt(0)
+                        .toUpperCase();
                       return (
                         <tr key={item.id} data-testid={`access-request-${item.id}`}>
                           <td>
@@ -625,9 +633,7 @@ export default function AccessRequestsPage() {
                       <tr key={item.id} data-testid={`invite-${item.id}`}>
                         <td>
                           <strong>{item.email || "Link only"}</strong>
-                          {item.is_youth ? (
-                            <span className="ay-muted"> · youth</span>
-                          ) : null}
+                          {item.is_youth ? <span className="ay-muted"> · youth</span> : null}
                           <span className="ay-who-sub">
                             {(item.allowed_methods || []).join(", ")}
                           </span>
