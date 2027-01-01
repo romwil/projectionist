@@ -156,6 +156,35 @@ class LinkedAccountTests(unittest.TestCase):
         user = joined.json()["user"]
         self.assertEqual(user["plex_user_id"], "88")
         self.assertIsNone(db.get_user_plex_token_enc(user["id"]))
+        with patch(
+            "projectionist.web.auth.fetch_plex_account",
+            return_value={"id": 88, "title": "Plex Maya"},
+        ):
+            refused = sign_in_plex_token(self.client, "token-88")
+        self.assertEqual(refused.status_code, 403, refused.text)
+        kept = db.get_user(user["id"])
+        self.assertIsNotNone(kept)
+        assert kept is not None
+        self.assertEqual(str(kept["display_name"]), "maya")
+        login = self.client.post(
+            "/api/auth/local/login",
+            json={"username": "maya", "password": "correct-horse-battery"},
+        )
+        self.assertEqual(login.status_code, 200, login.text)
+
+    def test_invite_refuses_a_plex_user_already_named_on_another_invite(self) -> None:
+        self._plex_login(1, "Owner")
+        first = self.client.post(
+            "/api/admin/invites",
+            json={"allowed_methods": ["local"], "expected_plex_user_id": "91"},
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        second = self.client.post(
+            "/api/admin/invites",
+            json={"allowed_methods": ["local"], "expected_plex_user_id": "91"},
+        )
+        self.assertEqual(second.status_code, 400, second.text)
+        self.assertIn("already named", second.json()["detail"])
 
     def test_connect_later_cannot_replace_the_owner_pick(self) -> None:
         from projectionist.web.auth import _hash_password

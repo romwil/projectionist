@@ -169,7 +169,8 @@ export default function JoinPage() {
   const appHref =
     token && typeof window !== "undefined" ? openInAppUrl(window.location.origin, token) : "";
   const hostLabel = typeof window !== "undefined" ? window.location.host : "";
-  const plexEnabled = methods.plex;
+  const plexMatched = Boolean(invite?.plex_matched);
+  const plexEnabled = methods.plex && !(plexMatched && (methods.local || methods.oidc));
   const oidcEnabled = methods.oidc;
   const localEnabled = methods.local;
   const localOnly = isLocalOnlyJoin(methods);
