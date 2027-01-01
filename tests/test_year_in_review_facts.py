@@ -190,6 +190,24 @@ class HonestGenreTests(Base):
         self.assertEqual(self.applied(every, total=107), every)
 
 
+class OwnersStarsTests(Base):
+    def stars(self, role: str) -> dict:
+        from projectionist.year_in_review.signals import collect_social_signals
+
+        with self.db.connect() as conn:
+            conn.execute("UPDATE users SET role = ? WHERE id = 'm1'", (role,))
+            conn.execute("UPDATE library_items SET plex_user_rating_stars = 5")
+        return collect_social_signals(self.db, user_id="m1", year=2026)
+
+    def test_the_owners_plex_stars_are_never_another_members(self) -> None:
+        self.title("1")
+        self.watch(2026, ("movie", "1", None))
+        self.assertTrue(self.stars("owner")["ratings"])
+        member = self.stars("member")
+        self.assertEqual(member["ratings"], [])
+        self.assertFalse(member["ratings_sources"]["plex"])
+
+
 class MissingTitleTests(Base):
     def test_titles_gone_from_the_library_count_but_are_not_named(self) -> None:
         self.title("here", title="Still here")
