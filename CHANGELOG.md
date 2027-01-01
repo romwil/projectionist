@@ -6,6 +6,22 @@
 
 - **Describing a Live channel in a sentence works again.** Most sentences ended in "The curator couldn't find anything in your library for that", because the curator named several shows or collections in one place and all of them were dropped. Each one is used now, still only if it is in your library. A draft can hold up to 24 sources instead of 8, and each goes by its real title.
 
+## [1.60.4] — 2027-01-01
+
+Year in review and your Profile line are checked before you see them.
+
+### Highlights
+
+- **Star ratings in Year in review are your own**, never the server owner's.
+- **Year in review's genre lines match your numbers**: one genre is never taken for the whole year.
+- **The curator's line on Profile speaks to you** and never guesses a gender.
+
+### Fixed
+
+- **Star ratings in Year in review are your own.** The server owner's Plex stars could show up in another member's reel, as if that member had given them.
+- **Year in review's genre lines are checked against the numbers.** The curator could still write that everything a member watched was of one genre, although it was told not to. Such a sentence is now replaced by the plain count.
+- **The curator's line on Profile speaks to the member** and is asked for again when it guesses a gender or runs too long.
+
 ## [1.60.3] — 2027-01-01
 
 Owners hear about requests again, and Year in review says only what is true.

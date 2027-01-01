@@ -57,10 +57,12 @@ def collect_social_signals(db: Database, *, user_id: str, year: int) -> Dict[str
                     }
                 )
 
-        # Plex star ratings live on library rows (server-token sync). They have no
-        # per-user/year stamp, so only attach them to titles this user finished
-        # this year — a relevance proxy, labeled as Plex library ratings.
-        if "library_items" in tables and "watch_completions" in tables:
+        # Plex star ratings on library rows are the server owner's (server-token sync), so no
+        # other member may see them as theirs. They have no date, so only titles the owner
+        # finished this year count, labeled as Plex library ratings.
+        role = conn.execute("SELECT role FROM users WHERE id = ?", (user_id,)).fetchone()
+        owners_reel = role is not None and str(role["role"] or "") == "owner"
+        if owners_reel and "library_items" in tables and "watch_completions" in tables:
             item_cols = {
                 str(r["name"]) for r in conn.execute("PRAGMA table_info(library_items)").fetchall()
             }

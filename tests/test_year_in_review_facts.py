@@ -148,6 +148,66 @@ class HonestGenreTests(Base):
         self.assertIn("never guess their gender, and name nobody else", prompt)
 
 
+    def applied(self, body: str, *, genre: int = 107, total: int = 127) -> str:
+        standard = f"On TV, Drama led — {genre} of your {total} episode finishes. Then Comedy."
+        reel = {
+            "rollup": {"episode_completions": total, "tv_genre_counts": {"Drama": genre, "Comedy": 39}},
+            "chapters": [{"id": "tv-genre", "kind": "tv_genre", "body": standard}],
+        }
+        voice._apply_voice_payload(reel, {"chapters": [{"id": "tv-genre", "body": body}]})
+        return reel["chapters"][0]["body"]
+
+    def test_a_claim_the_numbers_do_not_hold_is_replaced_and_the_rest_kept(self) -> None:
+        standard = "On TV, Drama led — 107 of your 127 episode finishes. Then Comedy."
+        for claim in (
+            "Drama owned the year — all 107 of your episode finishes lived in that lane.",
+            "Drama was your lane, with 107 finishes.",
+            "Of 127 finishes, every episode was Drama.",
+        ):
+            self.assertEqual(self.applied(claim + " Comedy kept you company."), standard + " Comedy kept you company.")
+
+    def test_other_ways_to_say_the_whole_year_are_caught_even_beside_the_total(self) -> None:
+        good = "Drama took 107 of your 127 finishes."
+        for claim in (
+            "Everything you watched was Drama.",
+            "You watched nothing but Drama.",
+            "Your whole year was Drama.",
+            "Every single thing you put on was Drama.",
+            "It was Drama exclusively.",
+            "It was 100% Drama.",
+        ):
+            self.assertEqual(self.applied(f"{good} {claim}"), good, claim)
+
+    def test_a_right_sentence_is_kept_beside_one_that_is_dropped(self) -> None:
+        right = "Drama took 107 of your 127 finishes, and it held all year."
+        self.assertEqual(self.applied(right + " You finished every episode. Comedy came next."), right + " Comedy came next.")
+        self.assertEqual(self.applied(right), right)
+
+    def test_true_words_stay_as_written(self) -> None:
+        good = "Drama took 107 of your 127 finishes. You weren't serious all the time."
+        self.assertEqual(self.applied(good), good)
+        every = "All 107 of your episode finishes were Drama."
+        self.assertEqual(self.applied(every, total=107), every)
+
+
+class OwnersStarsTests(Base):
+    def stars(self, role: str) -> dict:
+        from projectionist.year_in_review.signals import collect_social_signals
+
+        with self.db.connect() as conn:
+            conn.execute("UPDATE users SET role = ? WHERE id = 'm1'", (role,))
+            conn.execute("UPDATE library_items SET plex_user_rating_stars = 5")
+        return collect_social_signals(self.db, user_id="m1", year=2026)
+
+    def test_the_owners_plex_stars_are_never_another_members(self) -> None:
+        self.title("1")
+        self.watch(2026, ("movie", "1", None))
+        self.assertTrue(self.stars("owner")["ratings"])
+        member = self.stars("member")
+        self.assertEqual(member["ratings"], [])
+        self.assertFalse(member["ratings_sources"]["plex"])
+
+
 class MissingTitleTests(Base):
     def test_titles_gone_from_the_library_count_but_are_not_named(self) -> None:
         self.title("here", title="Still here")
@@ -245,6 +305,40 @@ class ProfileLineInJanuaryTests(Base):
         self.assertLessEqual(len(kept), profile_note.NOTE_MAX_CHARS)
         self.seed()
         self.assertIn("at most 30 words", self.prompt(datetime(2027, 1, 2, tzinfo=timezone.utc)))
+
+    def lines(self, *replies: str) -> tuple:
+        with (
+            patch("projectionist.agent.providers.get_chat_provider"),
+            patch.object(profile_note, "_model_settings_for", return_value=Settings()),
+            patch(
+                "projectionist.telemetry.llm_track.tracked_chat",
+                AsyncMock(side_effect=[provider_reply(r) for r in replies]),
+            ) as chat,
+        ):
+            return profile_note.refresh_profile_note(self.db, Settings(), self.user(), force=True), chat.call_count
+
+    def test_a_line_that_guesses_a_gender_is_asked_for_again_then_dropped(self) -> None:
+        good = "You had a good year."
+        self.assertEqual(self.lines(good), (good, 1))
+        self.assertEqual(self.lines("She's all in on drama.", "You are all in on drama."), ("You are all in on drama.", 2))
+        self.assertEqual(self.lines("She loves drama.", "He loves drama."), ("You are all in on drama.", 2))
+
+    def test_a_line_that_is_too_long_is_asked_for_again_then_shortened(self) -> None:
+        self.assertEqual(self.lines("word " * 80, "You had a good year."), ("You had a good year.", 2))
+        self.assertTrue(self.lines("word " * 80, "word " * 80)[0].endswith("word…"))
+
+    def test_a_long_line_is_kept_when_the_second_try_gives_nothing(self) -> None:
+        for second in ("", RuntimeError("no answer")):
+            with self.db.connect() as conn:
+                conn.execute("DELETE FROM user_profile_notes")
+            replies = [provider_reply("word " * 80), second if isinstance(second, Exception) else provider_reply(second)]
+            with (
+                patch("projectionist.agent.providers.get_chat_provider"),
+                patch.object(profile_note, "_model_settings_for", return_value=Settings()),
+                patch("projectionist.telemetry.llm_track.tracked_chat", AsyncMock(side_effect=replies)),
+            ):
+                line = profile_note.refresh_profile_note(self.db, Settings(), self.user(), force=True)
+            self.assertTrue(line.endswith("word…"), line)
 
     def test_a_really_new_member_has_no_last_year(self) -> None:
         prompt = self.prompt(datetime(2027, 1, 2, tzinfo=timezone.utc))
