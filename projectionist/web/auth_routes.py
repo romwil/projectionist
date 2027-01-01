@@ -163,7 +163,27 @@ def register_auth_routes(app):
             payload["youth_above_limit"] = "locked" if above_limit_locked(settings) else "hidden"
             payload["youth_max_rating"] = resolve_youth_max_rating(settings)
             payload["youth_owner_name"] = owner_display_name(_db())
+        from projectionist.identity.method_reminder import reminder_payload
+
+        reminder = reminder_payload(_db(), _settings(), str(user.id))
+        if reminder is not None:
+            payload["add_another_method"] = reminder
         return {"user": payload, "authenticated": True}
+
+    @router.post("/api/me/method-reminder/skip")
+    def skip_method_reminder(user=Depends(get_current_user_dep)) -> Dict[str, Any]:
+        from projectionist.identity.method_reminder import reminder_payload
+
+        reminder = reminder_payload(_db(), _settings(), str(user.id))
+        if reminder is None:
+            return {"skipped": True}
+        if not reminder.get("skippable"):
+            raise HTTPException(
+                status_code=400,
+                detail="Add a passkey or a password now. The date the owner set has passed.",
+            )
+        _db().skip_method_reminder(str(user.id))
+        return {"skipped": True}
 
 
     def _memory_service() -> UserMemoryService:

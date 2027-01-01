@@ -22,6 +22,8 @@
 
 - **On the LAN the server advertises `_projectionist._tcp`.** The advertisement has a name and a public fingerprint, and no secret. Docker bridge often cannot advertise.
 
+- **Anyone who still signs in only with Plex is asked to add a passkey or a password.** They can skip until the date the owner set.
+
 ### Fixed
 
 - **A public outbound fetch keeps the first address a name resolved to.** A later lookup that returns a different address is refused.

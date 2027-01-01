@@ -228,6 +228,7 @@ def register_passkey_routes(app) -> None:
                 else ""
             ),
             "members_without_another_way": members,
+            "plex_method_deadline": str(getattr(settings.auth, "plex_method_deadline", "") or ""),
             "recovery": {
                 "last_practised_at": practised,
                 "reset_command": 'python -m projectionist.sign_in_code reset "Your name"',

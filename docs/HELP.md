@@ -373,6 +373,8 @@ If you don't have a link yet, use **Need an invite?** on `/login`. The owner see
 
 **A phone or computer app.** The app opens this household's sign-in page. You sign in there. The app is then set up. The page never puts the device key in the address.
 
+**Another way in.** If you still sign in only with Plex, Projectionist asks you to add a passkey or a password. You can skip that until the date the owner set.
+
 **Linked accounts.** **You → Sign-in & devices → Linked accounts** lists Plex and Seerr. Those are not ways to sign in. Unlinking removes the saved token from this server. Watch history still follows the Plex user your household matched. Connect Plex later only if you want your watchlist, and it cannot replace the user the owner already picked.
 
 **Changing your password.** If you signed in with a username and password (not Plex or SSO), **You → Sign-in & devices → Password** lets you set a new one. Changing it signs out every other device that is signed in as you — a shared tablet or a phone you lost stays logged out.

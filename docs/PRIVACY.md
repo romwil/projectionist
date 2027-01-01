@@ -314,6 +314,7 @@ Account removal runs as one database transaction, so a failure part-way leaves t
 | Device and browser sign-in codes waiting to be claimed | Yes | Yes | Deleted | `device_pair_pending` |
 | Passkeys on your account | Yes | Yes | Deleted | `passkeys` |
 | When you last practised a recovery code | No | Yes | Deleted | `recovery_practice` |
+| Whether you skipped adding another way to sign in | No | Yes | Deleted | `method_reminder_skip` |
 | Plex and Seerr linked to your account, not used to sign in | Yes | Yes | Deleted | `linked_accounts` |
 | Paired Apple TV companions | Yes | Yes | Deleted | `paired_devices` |
 | Browsers that have signed in to your account | Yes | Yes | Deleted | `sign_in_clients` |

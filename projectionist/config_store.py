@@ -538,6 +538,8 @@ class AuthSettings:
     oidc_enabled: bool = False
     local_login_enabled: bool = False
     passkeys_enabled: bool = True
+    # Owner-set date (YYYY-MM-DD). After it, a Plex-only member cannot skip adding another way.
+    plex_method_deadline: str = ""
     # When true, every local password also needs a sign-in code. Owners always do.
     require_totp: bool = False
     # When an owner's code is asked for after Plex or SSO and to approve a device:

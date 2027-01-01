@@ -468,6 +468,15 @@ STORES: Tuple[PersonalStore, ...] = (
         covers_cols=("last_practised_at",),
     ),
     PersonalStore(
+        table="method_reminder_skip",
+        label="Whether you skipped adding another way to sign in",
+        match=_direct("user_id"),
+        subject_cols=("user_id",),
+        export=False,
+        erase="activity",
+        covers_cols=("skipped_at",),
+    ),
+    PersonalStore(
         table="linked_accounts",
         label="Plex and Seerr linked to your account, not used to sign in",
         match=_direct("user_id"),

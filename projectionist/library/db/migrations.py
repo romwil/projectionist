@@ -370,6 +370,20 @@ def _passkeys(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     )
 
 
+def _method_reminder(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """A Plex-only member can skip the reminder until the owner's deadline (SEC-033)."""
+    del db
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS method_reminder_skip (
+            user_id TEXT PRIMARY KEY,
+            skipped_at REAL NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+        """
+    )
+
+
 def _linked_accounts(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     """Plex and Seerr live on the person as linked accounts, not as a second identity (SEC-029)."""
     del db
@@ -1850,6 +1864,7 @@ def _build_migrations() -> List[Migration]:
         (115, "credential_hardening", _credential_hardening),
         (116, "linked_accounts", _linked_accounts),
         (117, "passkeys", _passkeys),
+        (118, "method_reminder", _method_reminder),
     ]
 
 

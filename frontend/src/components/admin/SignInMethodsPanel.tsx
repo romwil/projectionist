@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { checkRecoveryCode, getSignInMethods } from "../../api/client";
+import { checkRecoveryCode, getSignInMethods, saveSettings } from "../../api/client";
 import { ActionError } from "../states";
 
 type MethodsPayload = {
@@ -8,6 +8,7 @@ type MethodsPayload = {
   plex_locked?: boolean;
   plex_lock_reason?: string;
   members_without_another_way?: { id: string; display_name: string; reason: string }[];
+  plex_method_deadline?: string;
   recovery?: { last_practised_at?: number | null; reset_command?: string };
 };
 
@@ -18,10 +19,15 @@ export default function SignInMethodsPanel() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [showReset, setShowReset] = useState(false);
+  const [deadline, setDeadline] = useState("");
 
   useEffect(() => {
     getSignInMethods()
-      .then((body) => setMethods(body as MethodsPayload))
+      .then((body) => {
+        const next = body as MethodsPayload;
+        setMethods(next);
+        setDeadline(String(next.plex_method_deadline || ""));
+      })
       .catch(() => setMethods(null));
   }, []);
 
@@ -38,6 +44,35 @@ export default function SignInMethodsPanel() {
           {methods.plex_lock_reason}
         </p>
       ) : null}
+
+      <section data-testid="plex-method-deadline">
+        <h3>Ask members to add another way in</h3>
+        <p className="wizard-note">
+          Anyone who still signs in only with Plex is asked to add a passkey or a password. They can
+          skip until this date.
+        </p>
+        <label>
+          <span>Ask by</span>
+          <input
+            type="date"
+            data-testid="plex-method-deadline-input"
+            value={deadline}
+            onChange={(event) => setDeadline(event.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className="ghost"
+          data-testid="plex-method-deadline-save"
+          onClick={() => {
+            void saveSettings({ auth: { plex_method_deadline: deadline } }).then(() =>
+              getSignInMethods().then((body) => setMethods(body as MethodsPayload)),
+            );
+          }}
+        >
+          Save the date
+        </button>
+      </section>
 
       <section data-testid="members-without-another-way">
         <h3>Members without another way in</h3>
