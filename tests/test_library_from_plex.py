@@ -192,6 +192,14 @@ class FactsFromPlexTests(unittest.TestCase):
         self.assertNotIn(self._people_on("11")["Pat Example"][0], old.values())
         self.assertIsNone(self._people_on("11")["Pat Example"][1])
 
+    def test_two_namesakes_on_the_media_server_stay_two_people(self) -> None:
+        old = self._old_person("11", (9, "Pat Example", "Director"))
+        self.db.upsert_library_item(enriched(film(FILM.replace('tag="Alex Example"', 'tag="Pat Example"'))))
+        item = self.db.library_item_by_rating_key("11")["id"]
+        pats = {c["person_id"] for c in self.db.list_credits_for_item(item) if c["name"] == "Pat Example"}
+        self.assertEqual(len(pats), 2)
+        self.assertNotIn(old["Pat Example"], pats)
+
     def test_an_old_composer_stays_until_wikidata_is_asked(self) -> None:
         self._old_person("11", (9, "Kim Example", "Original Music Composer"), (10, "Gone Example", "Editor"))
         self.db.upsert_library_item(enriched(film()))

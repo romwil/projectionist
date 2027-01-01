@@ -400,6 +400,9 @@ class LibraryItemsMixin:
             (int(item_id),),
         ):
             older.setdefault(str(row["name"]).casefold(), set()).add(int(row["id"]))
+        sources: Dict[str, set] = {}
+        for entry in credits:
+            sources.setdefault(str(entry.get("name") or "").strip().casefold(), set()).add(entry.get("source_id"))
         # Composers and camera people stay until Wikidata is asked, unless this source names its own.
         named = {str(entry.get("job") or "") for entry in credits}
         kept = [job for job in ADDED_JOBS if job not in named]
@@ -419,13 +422,14 @@ class LibraryItemsMixin:
             photo = str(entry.get("profile_url") or "")
             if entry.get("source") and entry.get("source_id"):
                 same = older.get(name.casefold()) or set()
+                certain = len(same) == 1 and len(sources[name.casefold()]) == 1
                 person_id = self._person_from_source_on_conn(
                     conn,
                     source=str(entry["source"]),
                     source_id=str(entry["source_id"]),
                     name=name,
                     profile_url=photo,
-                    older=next(iter(same)) if len(same) == 1 else 0,
+                    older=next(iter(same)) if certain else 0,
                 )
             elif str(entry.get("tmdb_person_id") or "").isdigit():
                 person_id = self._upsert_person_on_conn(
