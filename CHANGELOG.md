@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.60.4] — 2027-01-01
+
+Year in review and your Profile line are checked before you see them.
+
+### Highlights
+
+- **Star ratings in Year in review are your own**, never the server owner's.
+- **Year in review's genre lines match your numbers**: one genre is never taken for the whole year.
+- **The curator's line on Profile speaks to you** and never guesses a gender.
+
 ### Fixed
 
 - **Star ratings in Year in review are your own.** The server owner's Plex stars could show up in another member's reel, as if that member had given them.
