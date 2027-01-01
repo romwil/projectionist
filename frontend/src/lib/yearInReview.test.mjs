@@ -182,6 +182,14 @@ describe("yearInReview helpers", () => {
     assert.equal(JSON.stringify(hhShare).includes("Solar Drift"), false);
   });
 
+  it("leaves out Live numbers nobody has", () => {
+    const labels = (id, cards) => buildCardShareData(id, cards, 2026, "Alex").stats.map((s) => s.label);
+    const quiet = { overview: { hours_label: "12", live_nights: 0 }, live_nights: { live_nights: 1, live_hours: 0 } };
+    assert.equal(labels("overview", quiet).includes("Live nights"), false);
+    assert.deepEqual(labels("live_nights", quiet), ["Live nights", "Top channel"]);
+    assert.equal(buildCardShareData("live_nights", quiet, 2026, "Alex").headline, "1 night,");
+  });
+
   it("skips missing or empty cards via getAvailableYirCardIds", () => {
     const partial = {
       overview: { hours_label: "120" },

@@ -392,16 +392,16 @@ def build_shares(rollup: YearRollup, ctx: Dict[str, Any]) -> Optional[Dict[str, 
 
 
 def build_live(rollup: YearRollup, ctx: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    live_sessions = int(ctx.get("live_sessions") or 0)
-    if live_sessions <= 0:
+    live_nights = int(ctx.get("live_nights") or 0)
+    if live_nights <= 0:
         return None
     return _chapter(
         id="live",
         kind="live",
         title="Live nights",
         body=(
-            f"You tuned into Live about {live_sessions} time"
-            f"{'s' if live_sessions != 1 else ''} — channels as a living room, not a queue."
+            f"You watched Live on {live_nights} evening"
+            f"{'s' if live_nights != 1 else ''} — channels as a living room, not a queue."
         ),
     )
 

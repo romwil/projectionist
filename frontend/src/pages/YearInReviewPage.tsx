@@ -372,7 +372,10 @@ export default function YearInReviewPage() {
             <em>{ov.headline_accent}</em>
           </h1>
 
-          <div className="yir-stats" data-testid="yir-overview-stats">
+          <div
+            className={`yir-stats${ov.live_nights > 0 ? "" : " yir-stats--3"}`}
+            data-testid="yir-overview-stats"
+          >
             <div className="yir-stat">
               <div className="yir-stat-v">{ov.hours_label}</div>
               <div className="yir-stat-l">Hours</div>
@@ -385,10 +388,12 @@ export default function YearInReviewPage() {
               <div className="yir-stat-v">{ov.favorite_year_label}</div>
               <div className="yir-stat-l">Favourite year</div>
             </div>
-            <div className="yir-stat">
-              <div className="yir-stat-v">{ov.live_nights}</div>
-              <div className="yir-stat-l">Live nights</div>
-            </div>
+            {ov.live_nights > 0 ? (
+              <div className="yir-stat">
+                <div className="yir-stat-v">{ov.live_nights}</div>
+                <div className="yir-stat-l">Live nights</div>
+              </div>
+            ) : null}
           </div>
 
           <div className="yir-letter">
@@ -571,10 +576,12 @@ export default function YearInReviewPage() {
               <div className="yir-stat-v">{ln.live_nights}</div>
               <div className="yir-stat-l">Live nights</div>
             </div>
-            <div className="yir-stat">
-              <div className="yir-stat-v">{ln.live_hours}</div>
-              <div className="yir-stat-l">Hours on Live</div>
-            </div>
+            {ln.live_hours > 0 ? (
+              <div className="yir-stat">
+                <div className="yir-stat-v">{ln.live_hours}</div>
+                <div className="yir-stat-l">Hours on Live</div>
+              </div>
+            ) : null}
             <div className="yir-stat">
               <div className="yir-stat-v">{ln.top_channel || "—"}</div>
               <div className="yir-stat-l">Top channel</div>

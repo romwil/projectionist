@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Set
 
 from projectionist.library.db import Database
+from projectionist.live_channels.studio_insights import member_evenings
 from projectionist.watch_tracker.rollups import year_bounds_ms
 
 # Cap how many rating highlights we surface in the reel.
@@ -18,7 +19,6 @@ def collect_social_signals(db: Database, *, user_id: str, year: int) -> Dict[str
     ratings: List[Dict[str, Any]] = []
     shares_given = 0
     shares_received = 0
-    live_sessions = 0
     has_projectionist_ratings = False
     has_plex_ratings = False
     plex_ratings_available = False
@@ -138,26 +138,7 @@ def collect_social_signals(db: Database, *, user_id: str, year: int) -> Dict[str
             ).fetchone()
             shares_given = int(given["c"] if given else 0)
             shares_received = int(received["c"] if received else 0)
-        for candidate in ("live_channel_sessions", "live_watch_sessions", "live_sessions"):
-            if candidate not in tables:
-                continue
-            cols = {str(r["name"]) for r in conn.execute(f"PRAGMA table_info({candidate})").fetchall()}
-            if "user_id" not in cols:
-                continue
-            time_col = "started_at" if "started_at" in cols else (
-                "created_at" if "created_at" in cols else None
-            )
-            if not time_col:
-                continue
-            row = conn.execute(
-                f"""
-                SELECT COUNT(*) AS c FROM {candidate}
-                WHERE user_id = ? AND {time_col} >= ? AND {time_col} < ?
-                """,
-                (user_id, start_s, end_s),
-            ).fetchone()
-            live_sessions = int(row["c"] if row else 0)
-            break
+        live_nights, live_top_channel = member_evenings(conn, user_id, year=int(year))
 
     return {
         "ratings": ratings,
@@ -168,5 +149,6 @@ def collect_social_signals(db: Database, *, user_id: str, year: int) -> Dict[str
         },
         "shares_given": shares_given,
         "shares_received": shares_received,
-        "live_sessions": live_sessions,
+        "live_nights": live_nights,
+        "live_top_channel": live_top_channel,
     }

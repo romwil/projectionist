@@ -1024,6 +1024,18 @@ class YearInReviewSixCardContractTests(unittest.TestCase):
             duration_ms=10_800_000,
         )
 
+        # Member B watches Live; Member A never does
+        with self.app_mod._db().connect() as conn:
+            conn.execute("INSERT INTO live_channels (id, number, name, created_at, updated_at) VALUES ('ch-1', 900, 'Night Owl', 0, 0)")
+            conn.executemany(
+                "INSERT INTO live_tunes (channel_id, user_id, airing_id, at_ms) VALUES ('ch-1', ?, ?, ?)",
+                [(member_b_id, f"airing-{i}", shared_evening + i * 86_400_000) for i in range(3)],
+            )
+        live_b = self.client.get(f"/api/year-in-review/{year}").json()["cards"]
+        self.assertEqual(live_b["overview"]["live_nights"], 3)
+        self.assertEqual(live_b["live_nights"]["top_channel"], "Night Owl")
+        self.assertIn("3 evenings", live_b["live_nights"]["note"])
+
         # Log back in as Member A and request Year in Review
         self._login_as(1001, "Alex")
         resp = self.client.get(f"/api/year-in-review/{year}")

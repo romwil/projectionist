@@ -17,6 +17,7 @@ import uuid
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from projectionist.live_channels import studio_store as store
+from projectionist.llm_reply import reply_text
 
 logger = logging.getLogger(__name__)
 
@@ -632,9 +633,7 @@ def explain_airing(
     )
     messages = [{"role": "system", "content": WHY_PROMPT}, {"role": "user", "content": wrap_untrusted_data(facts)}]
     try:
-        from projectionist.live_channels.studio_draft import _response_text
-
-        text = " ".join(_response_text(llm(messages)).split()).strip().strip('"')
+        text = " ".join(reply_text(llm(messages)).split()).strip().strip('"')
     except Exception as error:  # noqa: BLE001 - the schedule's reason still answers
         logger.info("live studio why: LLM call failed: %s", error)
         text = ""
