@@ -1187,6 +1187,32 @@ class YearInReviewSixCardContractTests(unittest.TestCase):
         self.assertIn("Maple Trail", raw)
         self.assertIn("Cloud Harbor", raw)
 
+    def test_an_older_saved_reel_is_made_again_and_no_username_is_shown(self) -> None:
+        from projectionist.year_in_review import REEL_SCHEMA_VERSION
+        from projectionist.year_in_review.snapshot import save_snapshot
+
+        self._enable_multi_user()
+        uid = self._login_as(501, "sam.example")
+        db = self.app_mod._db()
+        start_ms, _ = year_bounds_ms(2025)
+        for n in range(4):
+            self._seed_library_item(rating_key=f"m{n}", title=f"Film {n}", year=2001, genres=["Drama"])
+            self._seed_watch(
+                plex_user_id="501", user_id=uid, rating_key=f"m{n}",
+                occurred_at_ms=start_ms + n * 86_400_000, event_id=f"old-{n}",
+            )
+        old = {"chapters": [{"id": "overture", "kind": "overture", "body": "sam.example, hello"}]}
+        save_snapshot(db, user_id=uid, year=2025, status="tease", reel=old)
+        kept = self.client.get("/api/year-in-review/2025").json()
+        self.assertEqual(kept["reel"]["chapters"][0]["body"], "sam.example, hello")
+        self.assertEqual(kept["member_name"], "You")
+
+        with db.connect() as conn:
+            conn.execute("UPDATE year_in_review_snapshots SET schema_version = ?", (REEL_SCHEMA_VERSION - 1,))
+        again = self.client.get("/api/year-in-review/2025")
+        self.assertEqual(again.json()["status"], "ready")
+        self.assertNotIn("sam.example", again.text)
+
     def test_pre_december_availability_and_empty_past_year(self) -> None:
         """Current year reports not_open_yet before Dec 1; past empty year returns empty cleanly."""
         from datetime import datetime, timezone

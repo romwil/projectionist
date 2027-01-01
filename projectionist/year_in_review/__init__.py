@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-REEL_SCHEMA_VERSION = 4
+# 5: totals beside genres, no usernames, no missing titles. An older saved reel is made again.
+REEL_SCHEMA_VERSION = 5
 
 HONESTY_FOOTNOTE = (
     "Your Plex plays this year (this account), not the household "

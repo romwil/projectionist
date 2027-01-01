@@ -132,7 +132,7 @@ async def _generate_async(
     lines.append(_numbers_line("This year so far", summary))
     lines.append(f"Badges: {summary.get('badges')}.")
     if last_year:
-        lines.append("They are not new here. Go by last year; this year has only begun, so don't remark on how little is in it.")
+        lines.append("They are not new here. Go by last year, and don't remark on how little is in this one.")
     system = (
         f"You are {curator}, the household's Projectionist curator. "
         "Write one warm sentence about this member, in your voice, at most 30 words. "

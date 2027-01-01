@@ -219,6 +219,13 @@ class ProfileLineInJanuaryTests(Base):
         self.assertIn("not new here", prompt)
         self.assertNotIn("sam.example", prompt)
 
+    def test_later_with_hardly_any_plays_last_year_leads_but_the_year_is_not_new(self) -> None:
+        self.seed()
+        prompt = self.prompt(datetime(2027, 9, 2, tzinfo=timezone.utc))
+        self.assertIn("Last year (2026): 5 films", prompt)
+        self.assertIn("not new here", prompt)
+        self.assertNotIn("only begun", prompt)
+
     def test_later_this_year_stands_alone(self) -> None:
         self.seed()
         self.watch(2027, *[("movie", str(n), None) for n in range(5)])
