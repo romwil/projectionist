@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Year in review's genre lines are checked against the numbers.** The curator could still write that everything a member watched was of one genre, although it was told not to. Such a sentence is now replaced by the plain count.
+- **The curator's line on Profile speaks to the member** and is asked for again when it guesses a gender or runs too long.
+
 ## [1.60.3] — 2027-01-01
 
 Owners hear about requests again, and Year in review says only what is true.
