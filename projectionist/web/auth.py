@@ -1283,7 +1283,7 @@ def link_plex_identity(
     db: Database,
     user: CurrentUser,
 ) -> CurrentUser:
-    """Bind Plex onto an authenticated local-password user in one transaction."""
+    """Bind Plex onto the signed-in account. A password account confirms with its password."""
     enforce_rate_limit(request, bucket="auth_plex_link", limit=10, window_seconds=60)
     _ensure_plex_login_enabled()
     existing_token = db.get_user_plex_token_enc(user.id)
@@ -1293,13 +1293,18 @@ def link_plex_identity(
     if row is None:
         raise HTTPException(status_code=404, detail="User not found")
     stored_hash = row["password_hash"] if "password_hash" in row.keys() else None
-    if not stored_hash:
-        raise HTTPException(
-            status_code=400,
-            detail="Link Plex is only available for local-password accounts",
-        )
-    if not _verify_password(password, str(stored_hash)):
-        raise HTTPException(status_code=401, detail="Invalid password")
+    if stored_hash:
+        if not _verify_password(password, str(stored_hash)):
+            raise HTTPException(status_code=401, detail="Invalid password")
+    else:
+        method = "plex"
+        if "auth_method" in row.keys() and row["auth_method"]:
+            method = str(row["auth_method"])
+        if method not in {"oidc", "plex"}:
+            raise HTTPException(
+                status_code=400,
+                detail="Link Plex needs the password for this account.",
+            )
 
     _require_pin_nonce(pin_id, request, consume=False)
     client_id = get_or_create_client_id(_data_dir())
