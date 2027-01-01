@@ -12,6 +12,7 @@ import base64
 import importlib
 import json
 import os
+import re
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,6 +67,24 @@ _FROZEN_TIMES = {
 }
 
 
+_NATIVE_MEDIA_TOKEN = re.compile(
+    r"(/api/playback/sessions/[^/]+/)[^/]+(/)"
+)
+
+
+def _freeze_native_tokens(node: Any) -> None:
+    """Native Play tokens are HMACs of the session secret. Examples use one stand-in."""
+    if isinstance(node, dict):
+        for key, value in list(node.items()):
+            if isinstance(value, str) and "/api/playback/sessions/" in value:
+                node[key] = _NATIVE_MEDIA_TOKEN.sub(r"\1native-fixture-token\2", value)
+            else:
+                _freeze_native_tokens(value)
+    elif isinstance(node, list):
+        for item in node:
+            _freeze_native_tokens(item)
+
+
 def _freeze_times(node: Any) -> None:
     """Test rows are inserted on the wall clock. Examples use one fixed instant."""
     if isinstance(node, dict):
@@ -95,19 +114,24 @@ def _envelope(
         "content_type": content_type,
     }
     if example_path:
-        body["example_path"] = example_path
+        body["example_path"] = _NATIVE_MEDIA_TOKEN.sub(
+            r"\1native-fixture-token\2", example_path
+        )
     if query:
         body["query"] = query
     if "json" in content_type or response.content[:1] in (b"{", b"["):
         payload = response.json()
         _freeze_times(payload)
+        _freeze_native_tokens(payload)
         body["body"] = payload
     elif (
         content_type.startswith("text/")
         or "mpegurl" in content_type
         or content_type.endswith("+json")
     ):
-        body["body_text"] = response.text
+        body["body_text"] = _NATIVE_MEDIA_TOKEN.sub(
+            r"\1native-fixture-token\2", response.text
+        )
     else:
         body["body_base64"] = base64.b64encode(response.content).decode("ascii")
         body["byte_length"] = len(response.content)

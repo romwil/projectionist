@@ -72,9 +72,11 @@ BROWSER_DEFAULT_LABEL = "Browser"
 CREDENTIAL_PREFIX = "cxd_"
 
 ISSUE_AGAIN_DETAIL = "This code is no longer valid. Show a new one."
-CLAIM_INVALID_DETAIL = "That code is not valid. Ask the TV for a new one."
-CLAIM_EXPIRED_DETAIL = "That code expired. Ask the TV for a new one."
+CLAIM_INVALID_DETAIL = "That code isn’t right. Check the device and try again."
+CLAIM_EXPIRED_DETAIL = "That code ran out. Ask the device for a new one."
 CLAIM_USED_DETAIL = "That code was already used."
+COOKIE_ONLY_DETAIL = "Approving needs a browser sign-in. Open this on the web."
+CLAIM_LOCK_FAILURES = 5
 BROWSER_EXPIRED_DETAIL = "This sign-in code has expired. Request a new code."
 BROWSER_INVALID_DETAIL = (
     "That code is not valid. Check the code on the other screen or request a new one."
@@ -113,8 +115,93 @@ def _now() -> float:
     return time.time()
 
 
-def hash_secret(value: str) -> str:
+def hash_secret_legacy(value: str) -> str:
+    """Unsalted SHA-256, kept for one release so existing device rows still match."""
     return hashlib.sha256(str(value).encode("utf-8")).hexdigest()
+
+
+def hash_secret(value: str) -> str:
+    """HMAC-SHA256 of a device, pair, or poll secret, keyed by the session secret (SEC-048)."""
+    from projectionist.web.session_tokens import resolve_session_secret
+
+    return hmac.new(
+        resolve_session_secret().encode("utf-8"),
+        str(value).encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def secret_hash_candidates(value: str) -> tuple[str, ...]:
+    current = hash_secret(value)
+    legacy = hash_secret_legacy(value)
+    if current == legacy:
+        return (current,)
+    return (current, legacy)
+
+
+def hashes_match(stored: str, value: str) -> bool:
+    stored_text = str(stored or "")
+    return any(hmac.compare_digest(stored_text, candidate) for candidate in secret_hash_candidates(value))
+
+
+PAIR_KINDS = frozenset({"tv", "iphone", "ipad", "mac"})
+_KIND_DEFAULT_LABEL = {
+    "tv": DEFAULT_LABEL,
+    "iphone": "iPhone",
+    "ipad": "iPad",
+    "mac": "Mac",
+}
+
+
+def clean_kind(raw: Optional[str], *, default: str = "tv") -> str:
+    kind = str(raw or "").strip().lower()
+    if kind in PAIR_KINDS:
+        return kind
+    return default
+
+
+def _pending_by_id(conn: Any, raw_id: str, purpose: Optional[str] = None) -> Any:
+    for digest in secret_hash_candidates(raw_id):
+        if purpose:
+            row = conn.execute(
+                "SELECT * FROM device_pair_pending WHERE id = ? AND purpose = ?",
+                (digest, purpose),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT * FROM device_pair_pending WHERE id = ?",
+                (digest,),
+            ).fetchone()
+        if row is not None:
+            return row
+    return None
+
+
+def _pending_by_code(conn: Any, normalized: str, purpose: str) -> Any:
+    for digest in secret_hash_candidates(normalized):
+        row = conn.execute(
+            "SELECT * FROM device_pair_pending WHERE code_hash = ? AND purpose = ?",
+            (digest, purpose),
+        ).fetchone()
+        if row is not None:
+            return row
+    return None
+
+
+def _device_by_credential(conn: Any, secret: str, columns: str) -> Any:
+    for digest in secret_hash_candidates(secret):
+        row = conn.execute(
+            f"SELECT {columns} FROM paired_devices WHERE credential_hash = ?",
+            (digest,),
+        ).fetchone()
+        if row is not None:
+            if digest != hash_secret(secret):
+                conn.execute(
+                    "UPDATE paired_devices SET credential_hash = ? WHERE credential_hash = ?",
+                    (hash_secret(secret), digest),
+                )
+            return row
+    return None
 
 
 def _device_credential(row_id: str, device_id: str) -> str:
@@ -175,12 +262,15 @@ def _browser_expired() -> Dict[str, Any]:
 def _new_code(conn: Any, length: int = CODE_LENGTH) -> str:
     for _ in range(8):
         raw = "".join(secrets.choice(CODE_ALPHABET) for _ in range(length))
-        digest = hash_secret(raw)
-        taken = conn.execute(
-            "SELECT 1 FROM device_pair_pending WHERE code_hash = ?",
-            (digest,),
-        ).fetchone()
-        if taken is None:
+        taken = False
+        for digest in secret_hash_candidates(raw):
+            if conn.execute(
+                "SELECT 1 FROM device_pair_pending WHERE code_hash = ?",
+                (digest,),
+            ).fetchone():
+                taken = True
+                break
+        if not taken:
             return raw
     raise DevicePairError("Could not make a sign-in code. Try again.", status_code=503)
 
@@ -198,10 +288,15 @@ def _purge_stale_pending(conn: Any, now: float) -> None:
 
 
 def issue_pair(
-    db: Any, *, label: Optional[str] = None, asked_from: Optional[str] = None
+    db: Any,
+    *,
+    label: Optional[str] = None,
+    asked_from: Optional[str] = None,
+    kind: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Start an unsigned sign-in. The response never includes a credential."""
-    cleaned = clean_label(label)
+    device_kind = clean_kind(kind)
+    cleaned = clean_label(label, default=_KIND_DEFAULT_LABEL.get(device_kind, DEFAULT_LABEL))
     now = _now()
     expires_at = now + PAIR_CODE_TTL_SECONDS
     pending_id = secrets.token_urlsafe(18)
@@ -214,10 +309,18 @@ def issue_pair(
             conn.execute(
                 """
                 INSERT INTO device_pair_pending (
-                    id, code_hash, expires_at, created_at, label, asked_from
-                ) VALUES (?, ?, ?, ?, ?, ?)
+                    id, code_hash, expires_at, created_at, label, asked_from, kind
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (hash_secret(pending_id), hash_secret(raw), expires_at, now, cleaned, asked_from),
+                (
+                    hash_secret(pending_id),
+                    hash_secret(raw),
+                    expires_at,
+                    now,
+                    cleaned,
+                    asked_from,
+                    device_kind,
+                ),
             )
             return {
                 "pending_id": pending_id,
@@ -235,19 +338,16 @@ def rotate_pair(db: Any, pending_id: str, *, asked_from: Optional[str] = None) -
     pending = str(pending_id or "").strip()
     if not _PENDING_ID.match(pending):
         return _issue_again()
-    row_id = hash_secret(pending)
     now = _now()
     expires_at = now + PAIR_CODE_TTL_SECONDS
 
     def _write() -> Dict[str, Any]:
         with db.connect() as conn:
             begin_immediate(conn)
-            row = conn.execute(
-                "SELECT claimed_at, label FROM device_pair_pending WHERE id = ? AND purpose = 'tv'",
-                (row_id,),
-            ).fetchone()
+            row = _pending_by_id(conn, pending, "tv")
             if row is None or row["claimed_at"] is not None:
                 return _issue_again()
+            row_id = str(row["id"])
             raw = _new_code(conn)
             conn.execute(
                 """
@@ -276,18 +376,15 @@ def poll_pending(db: Any, pending_id: str) -> Dict[str, Any]:
     pending = str(pending_id or "").strip()
     if not _PENDING_ID.match(pending):
         return _issue_again()
-    row_id = hash_secret(pending)
     now = _now()
 
     def _write() -> Dict[str, Any]:
         with db.connect() as conn:
             begin_immediate(conn)
-            row = conn.execute(
-                "SELECT * FROM device_pair_pending WHERE id = ? AND purpose = 'tv'",
-                (row_id,),
-            ).fetchone()
+            row = _pending_by_id(conn, pending, "tv")
             if row is None or row["consumed_at"] is not None:
                 return _issue_again()
+            row_id = str(row["id"])
             if row["claimed_at"] is None:
                 if float(row["expires_at"]) <= now:
                     return _issue_again()
@@ -306,7 +403,7 @@ def poll_pending(db: Any, pending_id: str) -> Dict[str, Any]:
             if now > float(row["claimed_at"]) + PAIR_CODE_TTL_SECONDS:
                 return _issue_again()
             credential = _device_credential(row_id, str(row["device_id"]))
-            if not hmac.compare_digest(hash_secret(credential), str(row["credential_hash"] or "")):
+            if not hashes_match(str(row["credential_hash"] or ""), credential):
                 return _issue_again()
             member = conn.execute(
                 "SELECT 1 FROM users WHERE id = ?", (str(row["user_id"]),)
@@ -324,18 +421,20 @@ def poll_pending(db: Any, pending_id: str) -> Dict[str, Any]:
             if int(cursor.rowcount or 0) != 1:
                 return _issue_again()
             # Paired only now: an approved TV that never comes is not a device.
+            device_kind = clean_kind(row["kind"] if "kind" in row.keys() else None)
             conn.execute(
                 """
                 INSERT INTO paired_devices (
-                    id, user_id, label, credential_hash, created_at
-                ) VALUES (?, ?, ?, ?, ?)
+                    id, user_id, label, credential_hash, created_at, kind
+                ) VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (
                     str(row["device_id"]),
                     str(row["user_id"]),
                     str(row["label"] or DEFAULT_LABEL),
-                    str(row["credential_hash"]),
+                    hash_secret(credential),
                     now,
+                    device_kind,
                 ),
             )
             return {
@@ -358,7 +457,6 @@ def claim_pair(db: Any, *, code: str, user_id: str, label: Optional[str] = None)
     normalized = normalize_code(code)
     if not code_is_well_formed(normalized):
         raise DevicePairError(CLAIM_INVALID_DETAIL, status_code=400)
-    digest = hash_secret(normalized)
     now = _now()
     device_id = str(uuid.uuid4())
     override = clean_label(label) if label else None
@@ -366,11 +464,11 @@ def claim_pair(db: Any, *, code: str, user_id: str, label: Optional[str] = None)
     def _write() -> Dict[str, Any]:
         with db.connect() as conn:
             begin_immediate(conn)
-            row = conn.execute(
-                "SELECT * FROM device_pair_pending WHERE code_hash = ? AND purpose = 'tv'",
-                (digest,),
-            ).fetchone()
+            row = _pending_by_code(conn, normalized, "tv")
             if row is None:
+                raise DevicePairError(CLAIM_INVALID_DETAIL, status_code=400)
+            failures = int(row["claim_failures"] or 0) if "claim_failures" in row.keys() else 0
+            if failures >= CLAIM_LOCK_FAILURES:
                 raise DevicePairError(CLAIM_INVALID_DETAIL, status_code=400)
             if row["claimed_at"] is not None:
                 raise DevicePairError(CLAIM_USED_DETAIL, status_code=409)
@@ -452,16 +550,12 @@ def approve_browser_code(db: Any, *, code: str, user_id: str) -> Dict[str, Any]:
     normalized = normalize_code(code)
     if not browser_code_is_well_formed(normalized):
         raise DevicePairError(BROWSER_INVALID_DETAIL, status_code=400)
-    digest = hash_secret(normalized)
     now = _now()
 
     def _write() -> Dict[str, Any]:
         with db.connect() as conn:
             begin_immediate(conn)
-            row = conn.execute(
-                "SELECT * FROM device_pair_pending WHERE code_hash = ? AND purpose = 'browser'",
-                (digest,),
-            ).fetchone()
+            row = _pending_by_code(conn, normalized, "browser")
             if row is None:
                 raise DevicePairError(BROWSER_INVALID_DETAIL, status_code=400)
             if row["claimed_at"] is not None:
@@ -496,18 +590,15 @@ def poll_browser_code(db: Any, poll_token: str) -> Dict[str, Any]:
     token = str(poll_token or "").strip()
     if not _BROWSER_POLL_TOKEN.match(token):
         return _browser_expired()
-    row_id = hash_secret(token)
     now = _now()
 
     def _write() -> Dict[str, Any]:
         with db.connect() as conn:
             begin_immediate(conn)
-            row = conn.execute(
-                "SELECT * FROM device_pair_pending WHERE id = ? AND purpose = 'browser'",
-                (row_id,),
-            ).fetchone()
+            row = _pending_by_id(conn, token, "browser")
             if row is None or row["consumed_at"] is not None:
                 return _browser_expired()
+            row_id = str(row["id"])
             if row["claimed_at"] is None:
                 if float(row["expires_at"]) <= now:
                     return _browser_expired()
@@ -551,11 +642,13 @@ def _waiting(conn: Any, code: str, now: float) -> Any:
     tv = len(normalized) == CODE_LENGTH
     if not (code_is_well_formed(normalized) or browser_code_is_well_formed(normalized)):
         raise DevicePairError(BROWSER_INVALID_DETAIL, status_code=400)
-    row = conn.execute(
-        "SELECT * FROM device_pair_pending WHERE code_hash = ? AND purpose = ?",
-        (hash_secret(normalized), "tv" if tv else "browser"),
-    ).fetchone()
+    row = _pending_by_code(conn, normalized, "tv" if tv else "browser")
     if row is None:
+        raise DevicePairError(
+            CLAIM_INVALID_DETAIL if tv else BROWSER_INVALID_DETAIL, status_code=400
+        )
+    failures = int(row["claim_failures"] or 0) if "claim_failures" in row.keys() else 0
+    if failures >= CLAIM_LOCK_FAILURES:
         raise DevicePairError(
             CLAIM_INVALID_DETAIL if tv else BROWSER_INVALID_DETAIL, status_code=400
         )
@@ -578,8 +671,11 @@ def look_up_code(db: Any, code: str) -> Dict[str, Any]:
         row = _waiting(conn, code, _now())
     tv = str(row["purpose"]) == "tv"
     normalized = normalize_code(code)
+    device_kind = "browser"
+    if tv:
+        device_kind = clean_kind(row["kind"] if "kind" in row.keys() else None)
     return {
-        "kind": "tv" if tv else "browser",
+        "kind": device_kind,
         "label": str(row["label"] or (DEFAULT_LABEL if tv else BROWSER_DEFAULT_LABEL)),
         "code": format_code(normalized) if tv else format_browser_code(normalized),
         "asked_from": str(row["asked_from"] or "unknown"),
@@ -609,16 +705,8 @@ def credential_status(db: Any, token: str) -> tuple[str, Optional[str]]:
     secret = str(token or "").strip()
     if not secret.startswith(CREDENTIAL_PREFIX):
         return "unknown", None
-    digest = hash_secret(secret)
     with db.connect() as conn:
-        row = conn.execute(
-            """
-            SELECT user_id, revoked_at
-            FROM paired_devices
-            WHERE credential_hash = ?
-            """,
-            (digest,),
-        ).fetchone()
+        row = _device_by_credential(conn, secret, "user_id, revoked_at")
     if row is None:
         return "unknown", None
     user_id = str(row["user_id"] or "")
@@ -634,16 +722,8 @@ def device_for_credential(db: Any, token: str) -> Optional[Dict[str, Any]]:
     secret = str(token or "").strip()
     if not secret.startswith(CREDENTIAL_PREFIX):
         return None
-    digest = hash_secret(secret)
     with db.connect() as conn:
-        row = conn.execute(
-            """
-            SELECT id, user_id, label, revoked_at
-            FROM paired_devices
-            WHERE credential_hash = ?
-            """,
-            (digest,),
-        ).fetchone()
+        row = _device_by_credential(conn, secret, "id, user_id, label, revoked_at")
     if row is None or row["revoked_at"] is not None:
         return None
     return {
@@ -658,6 +738,7 @@ def list_devices(db: Any) -> list[Dict[str, Any]]:
         rows = conn.execute(
             """
             SELECT d.id, d.user_id, d.label, d.kind, d.created_at,
+                   d.last_used_at, d.last_from,
                    u.display_name, u.role, u.is_youth
             FROM paired_devices d
             LEFT JOIN users u ON u.id = d.user_id
@@ -679,6 +760,13 @@ def list_devices(db: Any) -> list[Dict[str, Any]]:
                 if row["is_youth"] is not None
                 else False,
                 "created_at": float(row["created_at"] or 0),
+                "last_used_at": float(row["last_used_at"] or row["created_at"] or 0)
+                if "last_used_at" in row.keys()
+                else float(row["created_at"] or 0),
+                "last_from": str(row["last_from"] or "unknown")
+                if "last_from" in row.keys()
+                else "unknown",
+                "shared_screen": str(row["kind"] or "tv") == "tv",
             }
         )
     return devices
@@ -828,3 +916,57 @@ def take_intent(db: Any, device_id: str) -> Optional[Dict[str, Any]]:
             return intent
 
     return db.run_write(_write, label="device_intent_take")
+
+
+def note_claim_failure(db: Any, code: str) -> None:
+    """A matching code that then fails approval may lock that pending row (SEC-054)."""
+    normalized = normalize_code(code)
+    if not (code_is_well_formed(normalized) or browser_code_is_well_formed(normalized)):
+        return
+    purpose = "tv" if len(normalized) == CODE_LENGTH else "browser"
+
+    def _write() -> None:
+        with db.connect() as conn:
+            begin_immediate(conn)
+            row = _pending_by_code(conn, normalized, purpose)
+            if row is None or row["claimed_at"] is not None:
+                return
+            if "claim_failures" not in row.keys():
+                return
+            conn.execute(
+                """
+                UPDATE device_pair_pending
+                SET claim_failures = COALESCE(claim_failures, 0) + 1
+                WHERE id = ? AND claimed_at IS NULL
+                """,
+                (str(row["id"]),),
+            )
+
+    db.run_write(_write, label="device_claim_failure")
+
+
+def touch_device_seen(db: Any, token: str, *, asked_from: str = "unknown") -> None:
+    """Remember when this credential last asked, and whether that was at home."""
+    secret = str(token or "").strip()
+    if not secret.startswith(CREDENTIAL_PREFIX):
+        return
+    where = asked_from if asked_from in {"home", "outside", "unknown"} else "unknown"
+    now = _now()
+
+    def _write() -> None:
+        with db.connect() as conn:
+            row = _device_by_credential(conn, secret, "id, revoked_at")
+            if row is None or row["revoked_at"] is not None:
+                return
+            cols = {str(item[1]) for item in conn.execute("PRAGMA table_info(paired_devices)")}
+            if "last_used_at" not in cols:
+                return
+            conn.execute(
+                "UPDATE paired_devices SET last_used_at = ?, last_from = ? WHERE id = ?",
+                (now, where, str(row["id"])),
+            )
+
+    try:
+        db.run_write(_write, label="device_seen")
+    except Exception:
+        return

@@ -18,7 +18,7 @@ Checked against the code on `main` at 1.59.0. Statuses below name the release th
 | **TRK** tracks | Nothing | All ten, after the timeline |
 | **NAT** client contract | NAT-001 through NAT-004 | Device wording (NAT-005), push (NAT-006) |
 | **EXP** experience | Everything except the four items at right | Design gallery (EXP-011), owner RSS (EXP-017), where to watch (EXP-023), Trakt (EXP-024) |
-| **SEC** front door | SEC-017 through SEC-027, SEC-037 through SEC-040 | Container hardening (SEC-035), identity (SEC-028 through SEC-034), the app door (SEC-036), and the two test sets that wait on them |
+| **SEC** front door | SEC-017 through SEC-028, SEC-037 through SEC-040 | Identity (SEC-029 through SEC-034), the app door (SEC-036), credential hardening, and the two test sets that wait on them. Started 2027-01-01 |
 | **PRD** community launch | The first-run wizard screens | The rest of PRD-026, PRD-027, PRD-028 |
 
 ## Sequencing
@@ -29,7 +29,7 @@ Checked against the code on `main` at 1.59.0. Statuses below name the release th
 4. **TRK** — after TML-005. A household ceiling on LLM spend (PERF-011) comes first.
 5. **NAT** — threaded through as each capability ships. Native clients run in their own repository. This board does not record their screens or plans.
 6. **EXP** — EXP-023 is the next member-facing item. UV index and air quality on the weather boards stay hooks and wait for the person.
-7. **SEC** — in order: identity (SEC-029, SEC-030), the app door (SEC-036), then passkeys (SEC-031) and the rest of identity. Container hardening (SEC-035, pull request 592) and the Plex-token sign-in removal (SEC-028, pull request 345) ship in 1.59.6. Each identity pull request waits for an approval comment before it merges. Cloudflare Access on the public hostname stays on permanently. Edge rules are a written plan and are not applied here. The pentest items do not run against production.
+7. **SEC** — started 2027-01-01. Credential hardening first, then identity (SEC-029, SEC-030), the app door (SEC-036), then passkeys (SEC-031) and the rest of identity. The app door stays off until SEC-041 and the lab pentest pass; then the owner turns it on. Port 8789 is not mapped and is not on any tunnel. Container hardening (SEC-035, pull request 592) and the Plex-token sign-in removal (SEC-028, pull request 345) ship in 1.59.6. Each identity pull request waits for an approval comment before it merges. Cloudflare Access on the public hostname stays on permanently. Edge rules are a written plan and are not applied here. The pentest items do not run against production.
 8. **Community launch** — last, with no date, after Jellyfin (ENG-010). PRD-026, PRD-027, and PRD-028 follow SEC-035 and SEC-036.
 
 ## Board
@@ -128,7 +128,7 @@ Checked against the code on `main` at 1.59.0. Statuses below name the release th
 | SEC-033 | Ask existing members to add a passkey or a password | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-034 | The login page and anonymous features list only the enabled methods | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-035 | Harden the container and maintain the Unraid template. No Docker socket, with a CI check, shipped in 1.46.4. Dropped privileges and a read-only system ship in 1.59.6. Library folders stay read-write for copies and Investigate. Access stays on | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-036 | Two doors: an app door for bearer clients, plus QR and Bonjour | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-036 | Two doors: an app door for bearer clients, plus QR and Bonjour. Listener stays off until SEC-041 | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-037 | CI security scanners, failing on high or critical fixable issues. `npm audit` covers production dependencies only | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-038 | A generated authorization matrix for every route and role | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-039 | Checklist cases for metadata, tokens, proxy trust, and SSRF. A DNS answer that changes at connect time is still an open limit | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |

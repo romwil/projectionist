@@ -1,9 +1,9 @@
 """Device credentials for native sign-in (NAT-002).
 
-A native client sends ``client: {"kind": "iphone"|"ipad", "label": "..."}`` on a
+A native client sends ``client: {"kind": "iphone"|"ipad"|"mac", "label": "..."}`` on a
 sign-in request. The response includes a device credential once and does not
 set ``curatorx_session``. Only the hash is stored, the same way a paired TV
-is stored. The pair-code flow stays available.
+is stored. The pair-code flow stays available. Kind is a label, not a privilege.
 """
 
 from __future__ import annotations
@@ -16,11 +16,11 @@ from typing import Any, Dict, Optional
 from projectionist.devices.pairing import CREDENTIAL_PREFIX, hash_secret
 from projectionist.library.db._shared import begin_immediate
 
-NATIVE_KINDS = frozenset({"iphone", "ipad"})
+NATIVE_KINDS = frozenset({"iphone", "ipad", "mac"})
 NATIVE_OIDC_REDIRECT = "projectionist://auth/callback"
 NATIVE_JOIN_SCHEME = "projectionist://join"
 _LABEL_LIMIT = 40
-_KIND_DEFAULT_LABEL = {"iphone": "iPhone", "ipad": "iPad"}
+_KIND_DEFAULT_LABEL = {"iphone": "iPhone", "ipad": "iPad", "mac": "Mac"}
 
 
 class NativeClientError(Exception):
@@ -50,7 +50,7 @@ def parse_native_client(value: Any) -> Optional[Dict[str, str]]:
         raise NativeClientError("client must be an object with kind and label")
     kind = str(value.get("kind") or "").strip().lower()
     if kind not in NATIVE_KINDS:
-        raise NativeClientError("client.kind must be iphone or ipad")
+        raise NativeClientError("client.kind must be iphone, ipad, or mac")
     return {"kind": kind, "label": native_label(kind, value.get("label"))}
 
 
@@ -59,7 +59,7 @@ def issue_device_credential(
 ) -> Dict[str, str]:
     """Mint one device credential. The plaintext is returned and not stored."""
     if kind not in NATIVE_KINDS:
-        raise NativeClientError("client.kind must be iphone or ipad")
+        raise NativeClientError("client.kind must be iphone, ipad, or mac")
     cleaned = native_label(kind, label)
     device_id = str(uuid.uuid4())
     credential = CREDENTIAL_PREFIX + secrets.token_urlsafe(32)

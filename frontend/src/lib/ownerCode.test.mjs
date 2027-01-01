@@ -19,6 +19,7 @@ test("a pasted code keeps its six digits", () => {
 test("says what is asking, where from and when", () => {
   assert.equal(askedWhat({ kind: "tv", label: "Living room" }), "Apple TV · “Living room”");
   assert.equal(askedWhat({ kind: "browser", label: "Browser" }), "Browser");
+  assert.equal(askedWhat({ kind: "mac", label: "Sam’s MacBook" }), "Mac app · “Sam’s MacBook”");
   assert.equal(askedFrom({ asked_from: "home" }), "Your home network");
   assert.equal(askedFrom({ asked_from: "outside" }), "Outside your home");
   assert.equal(askedFrom({ asked_from: "unknown" }), "We can’t tell");

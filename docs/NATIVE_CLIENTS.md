@@ -38,7 +38,7 @@ curl -s -H "Authorization: Bearer YOUR_DEVICE_CREDENTIAL" \
 
 ### Native sign-in
 
-Send `client` when the caller wants a device credential instead of `curatorx_session`. `kind` is `iphone` or `ipad`. `label` is the name shown under Settings → Apple TV until that page becomes Settings → Devices (NAT-005). The credential comes back once, in the JSON body, and is stored only as a hash. A request without `client` still sets the browser cookie.
+Send `client` when the caller wants a device credential instead of `curatorx_session`. `kind` is `iphone`, `ipad`, or `mac`. Kind is a label, not a privilege. `label` is the name shown under Settings → Devices. The credential comes back once, in the JSON body, and is stored only as a hash. A request without `client` still sets the browser cookie. A Mac that used a TV-style code is stored and named as a Mac.
 
 `GET /api/features` includes `sign_in` before anyone is signed in:
 

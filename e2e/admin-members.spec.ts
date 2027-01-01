@@ -3,7 +3,7 @@ import { mockCuratorApis, resetMockCertifications } from "./fixtures/api-mocks";
 import { completeOnboardingViaApi } from "./fixtures/helpers";
 
 // Admin → Members (design/boards/settings-admin/admin-members): Member, Curator,
-// Last sign-in, Status and an overflow menu; pending invites are rows.
+// Last sign-in, Devices, Status and an overflow menu; pending invites are rows.
 
 // Pin the browser clock to midday so `now - 7200` always falls on the same
 // calendar day as `now` (otherwise runs between 00:00 and 01:59 UTC format as
@@ -97,6 +97,7 @@ test.describe("Admin → Members", () => {
       "Member",
       "Curator",
       "Last sign-in",
+      "Devices",
       "Status",
       "More",
     ]);

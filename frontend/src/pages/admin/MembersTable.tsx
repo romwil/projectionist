@@ -208,6 +208,7 @@ export default function MembersTable({
                 <th scope="col">Member</th>
                 <th scope="col">Curator</th>
                 <th scope="col">Last sign-in</th>
+                <th scope="col">Devices</th>
                 <th scope="col">Status</th>
                 <th scope="col">
                   <span className="sr-only">More</span>
@@ -237,6 +238,11 @@ export default function MembersTable({
                     </td>
                     <td>{curator || "—"}</td>
                     <td className="members-dim">{formatLastSignIn(entry.last_login_at)}</td>
+                    <td className="members-dim">
+                      <Link to="/settings/devices" data-testid={`user-devices-${entry.id}`}>
+                        {Number(entry.device_count || 0)}
+                      </Link>
+                    </td>
                     <td>
                       <StatusPill
                         tone={status.tone as StatusTone}

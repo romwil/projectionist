@@ -727,6 +727,17 @@
       },
       "PairIssuePayload": {
         "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
           "label": {
             "anyOf": [
               {

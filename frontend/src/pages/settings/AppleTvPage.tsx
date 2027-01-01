@@ -29,6 +29,17 @@ type PairedTv = {
   can_revoke: boolean;
   is_youth: boolean;
   created_at: number;
+  last_used_at: number;
+  last_from: string;
+  shared_screen: boolean;
+};
+
+const KIND_LABEL: Record<string, string> = {
+  tv: "Apple TV",
+  mac: "Mac app",
+  iphone: "iPhone app",
+  ipad: "iPad app",
+  browser: "Browser",
 };
 
 function asTv(row: JsonObject): PairedTv {
@@ -40,7 +51,20 @@ function asTv(row: JsonObject): PairedTv {
     can_revoke: Boolean(row.can_revoke),
     is_youth: Boolean(row.is_youth),
     created_at: Number(row.created_at || 0),
+    last_used_at: Number(row.last_used_at || row.last_seen_at || row.created_at || 0),
+    last_from: String(row.last_from || "unknown"),
+    shared_screen: Boolean(row.shared_screen) || String(row.kind || "") === "tv",
   };
+}
+
+function kindLabel(kind: string) {
+  return KIND_LABEL[kind] || "Device";
+}
+
+function whereFrom(lastFrom: string) {
+  if (lastFrom === "home") return "at home";
+  if (lastFrom === "outside") return "away from home";
+  return "";
 }
 
 function formatPaired(stamp: number) {
@@ -258,7 +282,7 @@ export default function AppleTvPage() {
   }
 
   const screens = (devices || []).filter((device) => device.kind === "tv");
-  const others = (devices || []).filter((device) => device.kind !== "tv");
+  const yours = devices || [];
 
   return (
     <>
@@ -327,26 +351,36 @@ export default function AppleTvPage() {
       {me.isOwner ? <OwnerCodePanel /> : null}
 
       <SettingsPanel
-        title="Signed-in devices"
-        lead="A new browser or phone shows up here. Remove it if you don't recognize the sign-in."
+        title="Your devices"
+        lead="Signed in as you. Removing a device signs it out at once. It can ask to be let in again."
         testId="signed-in-devices"
       >
-        {devices && others.length === 0 ? (
+        {devices && yours.length === 0 ? (
           <p className="field-help" data-testid="signed-in-devices-empty">
-            No other device has signed in.
+            No device is signed in as you.
           </p>
         ) : null}
-        {others.map((device) => (
+        {yours.map((device) => (
           <div key={device.id} data-testid={`signed-in-device-${device.id}`}>
             <p>
               {device.label}
-              {device.display_name ? ` · signed in as ${device.display_name}` : ""}
+              {device.shared_screen ? " · shared screen" : ""}
             </p>
+            <p className="field-help">
+              {kindLabel(device.kind)}
+              {device.last_used_at ? ` · last used ${formatPaired(device.last_used_at)}` : ""}
+              {whereFrom(device.last_from) ? ` · ${whereFrom(device.last_from)}` : ""}
+            </p>
+            {device.shared_screen ? (
+              <p className="field-help">
+                Removing the {device.label} signs it out for everyone at home.
+              </p>
+            ) : null}
             {device.can_revoke ? (
               <Button
                 variant="danger"
                 disabled={busyId === device.id}
-                onClick={() => void remove(device.id, "That sign-in was removed.")}
+                onClick={() => void remove(device.id, "That device was removed.")}
               >
                 Remove
               </Button>

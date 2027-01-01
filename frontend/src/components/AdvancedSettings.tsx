@@ -248,6 +248,12 @@ export default function AdvancedSettings({
             <h2 className="mna-ch">Support</h2>
             <div className="mna-row">
               <div className="mna-row-copy">
+                <p className="mna-row-title">Session secret</p>
+                <p className="mna-row-desc">Changing this signs every device out.</p>
+              </div>
+            </div>
+            <div className="mna-row">
+              <div className="mna-row-copy">
                 <p className="mna-row-title">Server logs</p>
                 <p className="mna-row-desc">Inspect recent activity with secrets stripped.</p>
               </div>
