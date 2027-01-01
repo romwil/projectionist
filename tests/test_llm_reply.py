@@ -51,8 +51,8 @@ class CallersReadTheReplyTests(unittest.TestCase):
         body = json.dumps({"chapters": [{"id": "hours", "body": "Written."}], "opener": "Hi."})
         with (
             patch("projectionist.agent.providers.get_chat_provider"),
-            patch("projectionist.year_in_review.voice.persona_from_db", return_value=("", "")),
-            patch("projectionist.profile_note.persona_from_db", return_value=("", "")),
+            patch("projectionist.year_in_review.voice.member_curator", return_value={"name": "Ada"}),
+            patch("projectionist.profile_note.member_curator", return_value={"name": "Ada"}),
             patch("projectionist.profile_note._default_persona", return_value={}),
             patch("projectionist.telemetry.llm_track.tracked_chat", AsyncMock(return_value=provider_reply(body))) as chat,
         ):

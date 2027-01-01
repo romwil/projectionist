@@ -12,8 +12,7 @@ from projectionist.async_bridge import run_sync
 from projectionist.config_store import Settings, validate_llm_settings
 from projectionist.library.db import Database
 from projectionist.llm_reply import reply_text
-from projectionist.notifications.good_news import persona_from_db
-from projectionist.persona.display import curator_display_name
+from projectionist.notifications.newsletters import member_curator
 from projectionist.persona.prompt import build_assembled_persona_prompt
 
 logger = logging.getLogger(__name__)
@@ -282,7 +281,7 @@ async def _generate_voice_async(
     from projectionist.telemetry.llm_track import tracked_chat
 
     provider = get_chat_provider(settings)
-    curator = curator_display_name(persona_from_db(db)[0], dict(persona) if persona else None)
+    curator = str(member_curator(db, {"id": user_id})["name"])
     persona_prompt = ""
     try:
         if persona:
@@ -388,9 +387,8 @@ def enrich_reel_with_curator_voice(
     Honest fallback: leave template chapter bodies untouched and label ``voice.source``.
     Youth accounts never receive memory or chat snippets in the prompt.
     """
-    curator_name, _ = persona_from_db(db)
     persona = _default_persona(db, user_id=user_id)
-    display = curator_display_name(curator_name, persona or None)
+    display = str(member_curator(db, {"id": user_id})["name"])
     voice_meta: Dict[str, Any] = {
         "source": "template",
         "curator_name": display,

@@ -12,6 +12,8 @@ export interface MyCuratorContext {
   defaultYouthCuratorId: string;
   userCuratorId: string | null;
   activeCuratorId: string;
+  /** What this member's curator is called, from the server. */
+  curatorName?: string;
   isYouth: boolean;
   isOwner: boolean;
 }
@@ -39,6 +41,7 @@ export async function getMyCuratorContext(): Promise<MyCuratorContext | null> {
     defaultYouthCuratorId,
     userCuratorId: rawCurator,
     activeCuratorId,
+    curatorName: String(user.curator_name || "").trim(),
     isYouth,
     isOwner,
   };

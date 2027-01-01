@@ -31,6 +31,8 @@ NOTIFICATION_KINDS = frozenset(
         "live-studio",
         # Someone needs an OK (room join, later Youth asks and held requests).
         "approval",
+        # An antenna tuner went quiet, came back, or a channel has no signal (owners).
+        "live-antenna",
     }
 )
 

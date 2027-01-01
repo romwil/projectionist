@@ -435,7 +435,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
   if (empty) {
     const ctaTo = empty.ctaTo === "admin" ? ROUTES.admin : ROUTES.chat;
     return withPlatformNav(
-      <div className="live-page live-page--empty" data-testid="live-page">
+      <main id="main" tabIndex={-1} className="live-page live-page--empty" data-testid="live-page">
         <div className="live-empty-card" data-testid={empty.testId}>
           <p className="live-eyebrow">{empty.eyebrow}</p>
           <EmptyState
@@ -447,7 +447,7 @@ export default function LivePage({ popout = false }: LivePageProps) {
             testId={`${empty.testId}-kit`}
           />
         </div>
-      </div>,
+      </main>,
     );
   }
 
@@ -457,7 +457,9 @@ export default function LivePage({ popout = false }: LivePageProps) {
   );
 
   return withPlatformNav(
-    <div
+    <main
+      id="main"
+      tabIndex={-1}
       className={`live-page${popout ? " live-page--popout" : ""}${
         mode === "watch" ? " live-page--watch" : " live-page--guide"
       }${guideFromWatch ? " live-page--guide-watching" : ""}`}
@@ -690,6 +692,6 @@ export default function LivePage({ popout = false }: LivePageProps) {
           ) : null}
         </>
       )}
-    </div>,
+    </main>,
   );
 }

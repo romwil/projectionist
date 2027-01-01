@@ -331,6 +331,13 @@ def _widen_notification_kind(conn: sqlite3.Connection, kind: str) -> None:
         conn.execute(sql)
 
 
+def _notification_kinds(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Accept ``approval`` and ``live-antenna`` notices, which the table refused until now."""
+    del db
+    for kind in ("approval", "live-antenna"):
+        _widen_notification_kind(conn, kind)
+
+
 def _youth_guardrails(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     """Record when each account entered Youth mode; allow ``account`` inbox notices."""
     del db
@@ -1710,6 +1717,7 @@ def _build_migrations() -> List[Migration]:
         (111, "people_from_plex", _people_from_plex),
         (112, "shelf", _shelf),
         (113, "tmdb_leftovers", _tmdb_leftovers),
+        (114, "notification_kinds", _notification_kinds),
     ]
 
 

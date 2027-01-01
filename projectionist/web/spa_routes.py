@@ -318,7 +318,7 @@ def og_card_jpg() -> FileResponse:
 
 
 @router.get("/admin", response_class=HTMLResponse)
-@router.get("/admin/{section}", response_class=HTMLResponse)
+@router.get("/admin/{section:path}", response_class=HTMLResponse)
 def admin_page(section: str = "") -> HTMLResponse:
     del section
     return _serve_index()

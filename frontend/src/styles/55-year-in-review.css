@@ -185,6 +185,10 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.yir-stats--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .yir-stat {
   padding: 20px 22px;
   border-radius: var(--pj-r2);

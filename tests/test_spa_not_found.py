@@ -46,6 +46,11 @@ class SpaNotFoundTests(unittest.TestCase):
                 self.assertNotIn('"detail"', resp.text)
                 self.assertIn("<", resp.text)
 
+    def test_admin_sub_pages_open_directly(self) -> None:
+        for path in ("/admin", "/admin/home", "/admin/system/tasks", "/admin/live/channels/some-id"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 200)
+
     def test_unknown_api_path_stays_json(self) -> None:
         for path in ("/api/does-not-exist", "/api/nope"):
             with self.subTest(path=path):

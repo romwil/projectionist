@@ -10,7 +10,7 @@ import type {
   JsParam,
   LibraryItem,
 } from "../api/types";
-import { activeVoice, curatorDisplayName } from "./curatorName";
+import { activeVoice, curatorDisplayName, memberCuratorName } from "./curatorName";
 
 export type CuratorPanelContext = ChatPageContext & {
   year?: string | number | null;
@@ -82,9 +82,16 @@ export function curatorPanelIdentity(
   persona: JsParam | null | undefined,
   voices: JsParam[] | null | undefined,
   activePersonaId?: string | null,
+  chosen?: Parameters<typeof memberCuratorName>[0],
 ): CuratorPanelIdentity {
   const voice = activeVoice(voices, activePersonaId);
-  const name = curatorDisplayName(persona, voice);
+  // A conversation held with another voice keeps that voice's name, as in Chat.
+  const another =
+    voice?.id === activePersonaId && !voice?.is_default && voice?.id !== chosen?.activeCuratorId;
+  const name =
+    chosen && voice && another
+      ? curatorDisplayName(null, voice)
+      : memberCuratorName(chosen, persona, voice);
   const initialSource = name.replace(/[^a-zA-Z0-9]/g, "");
   const initial = (initialSource.slice(0, 1) || "C").toUpperCase();
   const descriptor = String(

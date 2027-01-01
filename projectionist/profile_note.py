@@ -11,8 +11,7 @@ from projectionist.async_bridge import run_sync
 from projectionist.config_store import Settings, validate_llm_settings
 from projectionist.llm_reply import reply_text
 from projectionist.member_names import greeting_name
-from projectionist.notifications.good_news import persona_from_db
-from projectionist.persona.display import curator_display_name
+from projectionist.notifications.newsletters import member_curator
 from projectionist.persona.prompt import build_assembled_persona_prompt
 from projectionist.profile_summary import (
     build_profile_summary,
@@ -120,7 +119,7 @@ async def _generate_async(
 
     provider = get_chat_provider(settings)
     persona = _default_persona(db, user_id=str(user.get("id") or ""))
-    curator = curator_display_name(persona_from_db(db)[0], persona or None)
+    curator = str(member_curator(db, user)["name"])
     persona_prompt = ""
     try:
         if persona:

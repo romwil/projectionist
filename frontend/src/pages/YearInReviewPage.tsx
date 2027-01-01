@@ -571,7 +571,7 @@ export default function YearInReviewPage() {
             <em>{ln.headline_accent}</em>
           </h1>
 
-          <div className="yir-stats yir-stats--3">
+          <div className={`yir-stats ${ln.live_hours > 0 ? "yir-stats--3" : "yir-stats--2"}`}>
             <div className="yir-stat">
               <div className="yir-stat-v">{ln.live_nights}</div>
               <div className="yir-stat-l">Live nights</div>

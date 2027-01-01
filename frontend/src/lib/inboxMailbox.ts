@@ -23,6 +23,7 @@ const KIND_LABELS: Record<string, any> = {
   "new-episode": "New episodes",
   "household-message": "Household notes",
   "live-studio": "Live Studio",
+  "live-antenna": "Antenna",
   approval: "Approvals",
   "owner-alert": "Alerts",
 };

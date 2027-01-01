@@ -8,10 +8,20 @@ import {
   activeVoice,
   curatorDisplayName,
   curatorNameInSentence,
+  memberCuratorName,
 } from "./curatorName.ts";
 
 const professor = { id: "academic-critic", name: "Academic Critic", nickname: "The Professor", is_default: true };
 const host = { id: "host", name: "Host", nickname: "The Host" };
+
+describe("memberCuratorName", () => {
+  it("uses the server's name for this member, then the household's", () => {
+    const household = { curator_name: "Roger" };
+    assert.equal(memberCuratorName({ curatorName: "The Professor" }, household), "The Professor");
+    assert.equal(memberCuratorName({ curatorName: "" }, household), "Roger");
+    assert.equal(memberCuratorName(null, null), GENERIC_CURATOR_NAME);
+  });
+});
 
 describe("curatorDisplayName (GRO-014)", () => {
   it("uses the owner's curator name when set", () => {

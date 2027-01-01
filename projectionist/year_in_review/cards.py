@@ -10,8 +10,6 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 from projectionist.config_store import Settings
 from projectionist.library.cached_art import serialize_library_art
 from projectionist.library.db import Database
-from projectionist.notifications.good_news import persona_from_db
-from projectionist.persona.display import curator_display_name
 from projectionist.web.library_privacy import sanitize_library_payload
 from projectionist.watch_tracker.models import YearRollup
 from projectionist.watch_tracker.rollups import (
@@ -97,32 +95,9 @@ def _format_hours_number(hours: float) -> str:
 
 
 def _resolve_curator_name(db: Database, *, user_id: str) -> str:
-    template_id = None
-    persona: Dict[str, Any] = {}
-    try:
-        template_id = db.get_user_default_persona_id(user_id)
-    except Exception:  # noqa: BLE001
-        template_id = None
-    if template_id:
-        try:
-            row = db.get_persona_template(str(template_id))
-            if isinstance(row, dict) and row:
-                persona = row
-        except Exception:  # noqa: BLE001
-            persona = {}
-    if not persona:
-        try:
-            templates = db.list_persona_templates() or []
-            for item in templates:
-                if isinstance(item, dict) and item.get("is_default"):
-                    persona = item
-                    break
-            if not persona and templates and isinstance(templates[0], dict):
-                persona = templates[0]
-        except Exception:  # noqa: BLE001
-            persona = {}
-    base_name, _ = persona_from_db(db)
-    return curator_display_name(base_name, persona or None)
+    from projectionist.notifications.newsletters import member_curator
+
+    return str(member_curator(db, {"id": user_id})["name"])
 
 
 def _fetch_library_meta_by_keys(

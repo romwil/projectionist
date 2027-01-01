@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { getHealth } from "../api/client";
-import BackLink from "../components/BackLink";
+import PublicPageBack from "../components/PublicPageBack";
 import ReleaseNotesPanel from "../components/ReleaseNotesPanel";
 import AppShell from "../layouts/AppShell";
 import { scrollAboutHashIntoView } from "../lib/aboutHashScroll.js";
-import { ROUTES } from "../lib/backNav.js";
 import { fetchReleaseNotes, releaseNotesForAbout } from "../lib/releaseNotes.js";
 
 const GITHUB_URL = "https://github.com/romwil/projectionist";
@@ -74,7 +73,7 @@ export default function AboutPage() {
       requireAuth={false}
       title="About"
       eyebrow={eyebrow}
-      actions={<BackLink fallbackTo={ROUTES.chat} testId="about-back" label="Back to chat" />}
+      actions={<PublicPageBack testId="about-back" />}
     >
       <AboutHashScroller />
       <main className="explore-main about-main">
