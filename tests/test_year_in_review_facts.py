@@ -145,6 +145,7 @@ class HonestGenreTests(Base):
         prompt = self.reel_prompt({"chapters": [{"id": "ratings", "kind": "ratings", "posters": posters}]})
         self.assertIn("One (5.0 stars), Two (3.5 stars), Three]", prompt)
         self.assertIn("only as the title facts give them", prompt)
+        self.assertIn("never guess their gender, and name nobody else", prompt)
 
 
 class MissingTitleTests(Base):

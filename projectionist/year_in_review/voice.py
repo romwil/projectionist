@@ -333,7 +333,8 @@ async def _generate_voice_async(
         "Mention plots, directors and actors only as the title facts give them, never from memory, "
         "and don't say how a title made the member feel. "
         "Prefer rated favorites over mere rewatches when both appear. "
-        "Never mention Youth, private household members, or anything outside this member's year. "
+        "Speak to the member as you: never guess their gender, and name nobody else in the household. "
+        "Never mention Youth or anything outside this member's year. "
         "Return ONLY JSON: "
         '{"chapters":[{"id":"...","title":"...","body":"..."}],'
         '"recap_headline":"...","recap_closing":"..."} '
