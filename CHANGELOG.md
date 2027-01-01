@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.60.3] — 2027-01-01
+
+Owners hear about requests again, and Year in review says only what is true.
+
+### Highlights
+
+- **Owners hear about it** when a Youth member asks for a title, a request is held or someone asks to join a room.
+- **Year in review gets its facts right**: no "Untitled", no usernames, and no claims the numbers don't hold.
+- **Trailer opens the title's page of trailers on TMDB**, in a new tab.
+
 ### Changed
 
 - **Trailer opens the title's page of trailers on TMDB**, in a new tab. Trailers used to play in a window here, which needed data from TMDB. The button is a plain link now: nothing is asked of TMDB until you press it, and it shows for every film and series whose TMDB number we know.

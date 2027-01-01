@@ -1,6 +1,39 @@
 {
-  "generated_at": "2027-01-01T16:50:37Z",
+  "generated_at": "2027-01-01T18:14:50Z",
   "releases": [
+    {
+      "version": "1.60.3",
+      "date": "2027-01-01",
+      "summary": "Owners hear about requests again, and Year in review says only what is true.",
+      "highlights": [
+        "**Owners hear about it** when a Youth member asks for a title, a request is held or someone asks to join a room.",
+        "**Year in review gets its facts right**: no \"Untitled\", no usernames, and no claims the numbers don't hold.",
+        "**Trailer opens the title's page of trailers on TMDB**, in a new tab."
+      ],
+      "sections": [
+        {
+          "title": "Changed",
+          "bullets": [
+            "**Trailer opens the title's page of trailers on TMDB**, in a new tab. Trailers used to play in a window here, which needed data from TMDB. The button is a plain link now: nothing is asked of TMDB until you press it, and it shows for every film and series whose TMDB number we know."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**Owners hear about requests for an OK.** When a Youth member asked for a title, a request was held or someone asked to join, the message to the owner's bell and phone was refused by the database and lost. Antenna tuner alerts were lost the same way.",
+            "**Your curator has one name.** Search, Chat, Ask the curator and Year in review all use the curator you chose, or the household's name for it if you haven't.",
+            "**Privacy fits the screen**, its links at the top are apart, and a visitor is offered Sign in instead of Back to chat (on About too).",
+            "**Admin pages open directly.** A reload or a saved link to a page inside Admin answered \"not found\" before it was drawn.",
+            "**Smaller things:** one title on the Inbox, a question box in Chat that fits on a phone, and Live marked up as a page for screen readers.",
+            "**Year in review says only what the numbers hold.** The curator was given a genre's count without the total, so it could claim that everything a member watched was of one genre. Both numbers are in the text now, and it is told not to stretch them or to add facts about a film from memory.",
+            "**Titles no longer in the library are left out of Year in review** instead of appearing as \"Untitled\". They still count in the totals.",
+            "**Year in review and letters no longer greet a member by a username** such as first.last. Without a chosen name they are written without one.",
+            "**The curator's line on Profile remembers last year.** Early in January it called long-time members newcomers. It is also no longer cut off in the middle of a word.",
+            "**Descriptions kept from TMDB no longer reach the AI model.** Year in review, one-line plots, Live channel drafts, seasonal rails, similarity and plot excerpts use your media server's own descriptions."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.60.2",
       "date": "2027-01-01",
