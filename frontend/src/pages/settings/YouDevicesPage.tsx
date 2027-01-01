@@ -69,6 +69,8 @@ export default function YouDevicesPage() {
   const [links, setLinks] = useState<
     { provider: string; label: string; linked_as: string; has_token: boolean; purpose: string }[]
   >([]);
+  const [linksReady, setLinksReady] = useState(false);
+  const [linksError, setLinksError] = useState("");
   const [unlinkBusy, setUnlinkBusy] = useState("");
   const [addDeviceOpen, setAddDeviceOpen] = useState(false);
   const [appCanAddDevice, setAppCanAddDevice] = useState(false);
@@ -82,8 +84,19 @@ export default function YouDevicesPage() {
 
   function loadLinks() {
     return listLinkedAccounts()
-      .then((body) => setLinks(Array.isArray(body?.items) ? body.items : []))
-      .catch(() => setLinks([]));
+      .then((body) => {
+        setLinks(Array.isArray(body?.items) ? body.items : []);
+        setLinksReady(true);
+        setLinksError("");
+      })
+      .catch((error: unknown) => {
+        setLinksReady(false);
+        setLinksError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Could not load linked accounts. Try again.",
+        );
+      });
   }
 
   function loadSignIns() {
@@ -241,9 +254,11 @@ export default function YouDevicesPage() {
     }
   }
 
+  const localPassword = user?.auth_method === "local";
+
   async function handleConfirmLinkPlex(event: FormEvent) {
     event.preventDefault();
-    if (!linkPinId || !linkPassword) {
+    if (!linkPinId || (localPassword && !linkPassword)) {
       setLinkError("Enter your password to finish linking Plex.");
       return;
     }
@@ -269,7 +284,6 @@ export default function YouDevicesPage() {
 
   const plexHasToken = links.some((item) => item.provider === "plex" && item.has_token);
   const plexMatched = Boolean(user?.plex_user_id || links.some((item) => item.provider === "plex"));
-  const localPassword = user?.auth_method === "local";
 
   return (
     <div className="settings-stack" data-testid="settings-devices">
@@ -295,7 +309,11 @@ export default function YouDevicesPage() {
         testId="settings-linked-accounts"
         lead="not ways to sign in"
       >
-        {links.length === 0 ? (
+        {linksError ? (
+          <ActionError message={linksError} testId="settings-linked-error" />
+        ) : !linksReady ? (
+          <p className="status status-secondary">Checking linked accounts…</p>
+        ) : links.length === 0 ? (
           <p className="status status-secondary" data-testid="settings-linked-none">
             Nothing linked yet.
           </p>
@@ -452,7 +470,9 @@ export default function YouDevicesPage() {
             }
             testId="settings-plex-row"
           >
-            {plexHasToken ? (
+            {!linksReady ? (
+              <span data-testid="settings-plex-checking">Checking…</span>
+            ) : plexHasToken ? (
               <span data-testid="settings-plex-linked">Linked</span>
             ) : (
               <button
@@ -485,22 +505,28 @@ export default function YouDevicesPage() {
           ) : null}
           {linkAuthorized ? (
             <form onSubmit={handleConfirmLinkPlex} data-testid="link-plex-confirm">
-              <label>
-                <span>Confirm with your password</span>
-                <input
-                  type="password"
-                  data-testid="link-plex-password"
-                  value={linkPassword}
-                  onChange={(event) => setLinkPassword(event.target.value)}
-                  autoComplete="current-password"
-                  required
-                />
-              </label>
+              {localPassword ? (
+                <label>
+                  <span>Confirm with your password</span>
+                  <input
+                    type="password"
+                    data-testid="link-plex-password"
+                    value={linkPassword}
+                    onChange={(event) => setLinkPassword(event.target.value)}
+                    autoComplete="current-password"
+                    required
+                  />
+                </label>
+              ) : (
+                <p className="status status-secondary">
+                  Confirm to save this Plex token for your watchlist.
+                </p>
+              )}
               <button
                 type="submit"
                 className="primary"
                 data-testid="link-plex-submit"
-                disabled={linkBusy || !linkPassword}
+                disabled={linkBusy || (localPassword && !linkPassword)}
               >
                 {linkBusy ? "Linking…" : "Confirm and link Plex"}
               </button>

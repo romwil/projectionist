@@ -618,7 +618,7 @@ def register_auth_routes(app):
 
     class PlexLinkPayload(BaseModel):
         pin_id: int
-        password: str = Field(min_length=1, max_length=256)
+        password: str = Field(default="", max_length=256)
 
 
     @router.post("/api/auth/plex/link")
@@ -628,7 +628,7 @@ def register_auth_routes(app):
         response: Response,
         user=Depends(get_current_user_dep),
     ) -> Dict[str, Any]:
-        """Bind Plex to the current local-password user. Password + PIN in one request."""
+        """Bind Plex to the signed-in account. Password accounts confirm with the password."""
         linked = link_plex_identity(
             pin_id=payload.pin_id,
             password=payload.password,

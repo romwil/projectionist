@@ -61,16 +61,19 @@ def plex_users_for_invite(db: Database, settings: Any) -> List[Dict[str, Any]]:
         if not plex_id:
             continue
         holder = db.get_user_by_plex_id(plex_id)
+        pending = None if holder is not None else db.pending_invite_for_plex_user(plex_id)
         linked_to = None
         if holder is not None:
             linked_to = str(holder["display_name"] or holder["id"])
+        elif pending is not None:
+            linked_to = "a pending invite"
         items.append(
             {
                 "id": plex_id,
                 "name": str(row.get("name") or plex_id),
                 "source": str(row.get("source") or "shared"),
                 "linked_to": linked_to,
-                "available": holder is None,
+                "available": holder is None and pending is None,
             }
         )
     items.sort(key=lambda item: (not item["available"], str(item["name"]).lower()))
