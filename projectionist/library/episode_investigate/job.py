@@ -6,6 +6,8 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from projectionist.connectors.film_reference import FilmReference
+from projectionist.library import episode_facts
 from projectionist.library.admin_execution import (
     finished_message,
     flatten_result,
@@ -13,6 +15,7 @@ from projectionist.library.admin_execution import (
     start_worker,
     store_for,
 )
+from projectionist.library.episode_investigate import reference_stills
 from projectionist.library.episode_investigate.apply import apply_rows, undo_apply
 from projectionist.library.episode_investigate.capabilities import llm_accepts_images
 from projectionist.library.episode_investigate.acrcloud import begin_identify_job, identify_file
@@ -21,7 +24,7 @@ from projectionist.library.episode_investigate.catalog import (
     household_series,
     list_episode_files,
     load_show,
-    merge_tmdb_runtimes,
+    merge_episode_facts,
 )
 from projectionist.library.episode_investigate.ffmpeg import extract_stills, probe_runtime_seconds
 from projectionist.library.episode_investigate.fusion import fuse_row
@@ -32,11 +35,6 @@ from projectionist.library.episode_investigate.path_map import (
     resolve_visible_media_path,
 )
 from projectionist.library.episode_investigate.stills import purge_old_investigate_jobs, still_url, stills_dir
-from projectionist.library.episode_investigate.tmdb_stills import (
-    download_episode_stills,
-    season_episodes,
-    series_seasons,
-)
 from projectionist.library.episode_investigate.vision import CATALOG_PROMPT_LIMIT, catalog_prompt_meta, identify_from_stills
 
 logger = logging.getLogger(__name__)
@@ -320,25 +318,7 @@ def investigate_files(
     cancel: Any = None,
     series_id: Any = None,
 ) -> List[Dict[str, Any]]:
-    tmdb_catalog: List[Dict[str, Any]] = list(catalog)
-    tmdb_client = None
-    tmdb_key = str(getattr(settings, "tmdb_api_key", "") or "").strip()
-    if tmdb_key:
-        from projectionist.connectors.tmdb import TMDBClient
-
-        tmdb_client = TMDBClient(tmdb_key)
-        if show.get("tmdb_id"):
-            seasons = [int(season)] if season is not None else []
-            if not seasons:
-                seasons = series_seasons(tmdb_client, int(show["tmdb_id"])) or sorted(
-                    {int(item["season"]) for item in catalog if item.get("season") is not None}
-                )
-            fetched: List[Dict[str, Any]] = []
-            for season_n in seasons:
-                if season_n < 0:
-                    continue
-                fetched.extend(season_episodes(tmdb_client, int(show["tmdb_id"]), season_n))
-            tmdb_catalog = merge_tmdb_runtimes(catalog, fetched)
+    full_catalog = merge_episode_facts(catalog, episode_facts.episodes(show, season=season))
 
     extra_roots = discover_media_roots(settings)
     translation_log = TranslationLog()
@@ -360,13 +340,12 @@ def investigate_files(
                 settings,
                 show,
                 mapped_row,
-                catalog=tmdb_catalog,
+                catalog=full_catalog,
                 use_vision=use_vision,
                 household=household,
                 household_tmdb_ids=household_tmdb_ids,
                 job_id=job_id,
                 data_dir=data_dir,
-                tmdb_client=tmdb_client,
                 series_id=series_id or file_row.get("series_id"),
             )
             rows.append(row)
@@ -398,7 +377,6 @@ def investigate_one(
     household_tmdb_ids: Sequence[Any] = (),
     job_id: str,
     data_dir: Path,
-    tmdb_client: Any = None,
     series_id: Any = None,
 ) -> Dict[str, Any]:
     sonarr_path = str(file_row.get("path") or "")
@@ -428,7 +406,7 @@ def investigate_one(
             dest,
             settings=settings,
             runtime_seconds=runtime,
-            tmdb_client=tmdb_client,
+            tmdb_client=FilmReference(),
             this_show=show,
             file_key=str(file_row.get("id") or sonarr_path),
         )
@@ -446,20 +424,14 @@ def investigate_one(
         identify=identify,
     )
     proposed = fused.get("proposed") or {}
-    tmdb_still_paths: List[Path] = []
+    compare_with: List[Path] = []
     if (
-        tmdb_client
-        and show.get("tmdb_id")
-        and proposed.get("scope") == "this_series"
+        proposed.get("scope") == "this_series"
         and proposed.get("season") is not None
         and proposed.get("episode") is not None
     ):
-        tmdb_still_paths = download_episode_stills(
-            tmdb_client,
-            int(show["tmdb_id"]),
-            int(proposed["season"]),
-            int(proposed["episode"]),
-            dest,
+        compare_with = reference_stills.download(
+            catalog, int(proposed["season"]), int(proposed["episode"]), dest
         )
     file_id = str(file_row.get("id"))
     reasons = list(fused.get("reasons") or [])
@@ -479,7 +451,7 @@ def investigate_one(
         "oshash": digest,
         "opensubtitles": opensub,
         "stills": [still_url(job_id, file_id, path.name) for path in extracted],
-        "tmdb_stills": [still_url(job_id, file_id, path.name) for path in tmdb_still_paths],
+        "reference_stills": [still_url(job_id, file_id, path.name) for path in compare_with],
         "vision": vision,
         "identify": identify,
         "stills_error": stills_error,

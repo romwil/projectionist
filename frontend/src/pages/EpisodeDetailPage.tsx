@@ -813,6 +813,17 @@ function EpisodeDetailPageContent() {
                 <dd data-testid="episode-detail-your-progress">{yourProgress}</dd>
               </div>
             ) : null}
+            {payload.facts_from ? (
+              <div className="td-detail-row">
+                <dt>Guests and stills</dt>
+                <dd>
+                  <a href={payload.facts_from} target="_blank" rel="noreferrer">
+                    TVmaze
+                  </a>{" "}
+                  (CC BY-SA)
+                </dd>
+              </div>
+            ) : null}
           </dl>
         </section>
       </section>

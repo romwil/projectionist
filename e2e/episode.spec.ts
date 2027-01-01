@@ -82,6 +82,7 @@ function episodePayload({
       ? { offset_ms: 2_400_000, duration_ms: 3_480_000, minutes_left: 18 }
       : null,
     still_url: null,
+    facts_from: "https://www.tvmaze.com/episodes/1/example",
     guest_stars: [
       {
         name: "Robin Placeholder",

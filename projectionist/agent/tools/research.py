@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Callable
+from urllib.parse import unquote
 
 from projectionist.agent.tools._helpers import (
     Any,
@@ -18,7 +19,7 @@ from projectionist.agent.tools._helpers import (
     research_person,
     research_title,
 )
-from projectionist.library.shelf import read_film, read_subject
+from projectionist.library.shelf import read_film, read_subject, source
 
 
 class ResearchToolsMixin:
@@ -34,6 +35,7 @@ class ResearchToolsMixin:
             **{key: film[key] for key in ("title", "year", "media_type", "tmdb_id", "tvdb_id", "imdb_id")},
         )
         self._note_research_activity(result)
+        self._credit(result.get("plot") or {})
         return json.dumps(result)
 
     def _film_asked_about(self, args: Mapping[str, Any]) -> dict[str, Any]:
@@ -91,9 +93,14 @@ class ResearchToolsMixin:
             return json.dumps({"error": "Wikipedia can't be reached right now. Say so; don't answer from memory as fact."})
         if not found:
             return json.dumps({"error": "No page found. Say you have no source for this."})
-        if found["source"] not in self.sources:
-            self.sources.append(found["source"])
+        self._credit({"source_url": found["source"]["url"]})
         return json.dumps(found)
+
+    def _credit(self, text: Mapping[str, Any]) -> None:
+        """Wikipedia's words may be used only with a link to the page they came from."""
+        page = str(text.get("source_url") or "").partition("en.wikipedia.org/wiki/")[2]
+        if page and (credit := source(unquote(page).replace("_", " "))) not in self.sources:
+            self.sources.append(credit)
 
     async def _tool_read_about_film(self, args: Mapping[str, Any]) -> str:
         film = self._film_asked_about(args)
@@ -117,6 +124,7 @@ class ResearchToolsMixin:
         result = research_person(self.settings, name=name, tmdb_id=tmdb_id, db=self.db)
         self._note_research_activity(result)
         self._register_filmography_gap_cards(result)
+        self._credit(result.get("profile") or {})
         return json.dumps(result)
 
     async def _tool_research_company(self, args: Mapping[str, Any]) -> str:

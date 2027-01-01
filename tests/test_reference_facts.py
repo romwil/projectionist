@@ -108,6 +108,14 @@ class ReferenceFactsTests(unittest.TestCase):
         _, asked = self._run({})
         asked.assert_not_called()
 
+    def test_a_title_wikidata_does_not_know_loses_its_old_keywords(self) -> None:
+        with self.db.connect() as conn:
+            conn.execute("UPDATE library_items SET keywords = '[\"old\"]'")
+            item = conn.execute("SELECT id FROM library_items").fetchone()["id"]
+        reference_facts.store(self.db, item, {})
+        with self.db.connect() as conn:
+            self.assertEqual(conn.execute("SELECT keywords FROM library_items").fetchone()["keywords"], "[]")
+
     def test_stops_when_wikidata_is_away_and_tries_again_later(self) -> None:
         for n in range(2, 8):
             self.db.upsert_library_item(film(rating_key=str(n), tmdb_id=n + 10))

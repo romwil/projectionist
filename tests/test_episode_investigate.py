@@ -20,7 +20,7 @@ from projectionist.library.episode_investigate.capabilities import (
     resolve_ffmpeg,
     resolve_ffprobe,
 )
-from projectionist.library.episode_investigate.catalog import list_investigate_shows, merge_tmdb_runtimes
+from projectionist.library.episode_investigate.catalog import list_investigate_shows, merge_episode_facts
 from projectionist.library.episode_investigate.filenames import (
     claimed_from_path,
     parse_season_episode,
@@ -415,8 +415,8 @@ class CatalogAndStillsTests(unittest.TestCase):
             self.assertEqual(items[0]["title"], "The Bear")
             self.assertEqual(items[0]["tmdb_id"], 136315)
 
-    def test_merge_tmdb_runtimes(self) -> None:
-        merged = merge_tmdb_runtimes(
+    def test_merge_episode_facts(self) -> None:
+        merged = merge_episode_facts(
             [{"season": 1, "episode": 1, "title": "System", "runtime_minutes": None, "sonarr_episode_id": 11}],
             [{"season": 1, "episode": 1, "title": "System", "runtime_minutes": 30, "still_url": "http://x"}],
         )
@@ -1056,30 +1056,21 @@ class RemapAndVisionTests(unittest.TestCase):
         parsed = lookup_opensubtitles("abcd", api_key="k", fetch=fetch)
         self.assertEqual(parsed["episode"], 2)
 
-    def test_tmdb_season_parse(self) -> None:
-        from projectionist.library.episode_investigate.tmdb_stills import season_episodes
+    def test_the_still_to_compare_with_is_downloaded(self) -> None:
+        from projectionist.library.episode_investigate import reference_stills
 
-        class _Tmdb:
-            timeout = 5
-
-            def _url(self, path, **_params):
-                return f"http://tmdb{path}"
-
-            def backdrop_url(self, path, size="w300"):
-                return f"http://img/{size}{path}"
-
-        with patch(
-            "projectionist.library.episode_investigate.tmdb_stills.request_json",
-            return_value={
-                "episodes": [
-                    {"episode_number": 1, "name": "System", "runtime": 30, "still_path": "/x.jpg"},
-                ]
-            },
-        ):
-            rows = season_episodes(_Tmdb(), 136315, 1)
-        self.assertEqual(rows[0]["title"], "System")
-        self.assertTrue(rows[0]["still_url"].endswith("/x.jpg"))
-
+        catalog = [
+            {"season": 1, "episode": 1, "still_url": "https://static.tvmaze.com/x.jpg"},
+            {"season": 1, "episode": 2, "still_url": ""},
+        ]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            reference_stills, "request_bytes", return_value=b"jpeg"
+        ) as fetched:
+            found = reference_stills.download(catalog, 1, 1, Path(tmp))
+            self.assertEqual([p.read_bytes() for p in found], [b"jpeg"])
+            self.assertEqual(reference_stills.download(catalog, 1, 2, Path(tmp)), [])
+            self.assertEqual(reference_stills.download(catalog, 9, 9, Path(tmp)), [])
+        fetched.assert_called_once()
 
 class IdentifyLaneTests(unittest.TestCase):
     def tearDown(self) -> None:

@@ -49,6 +49,11 @@ class TVmaze:
         answer = self._get(f"/shows/{int(show_id)}/episodes?specials=1")
         return [entry for entry in answer if isinstance(entry, dict)] if isinstance(answer, list) else []
 
+    def guests(self, episode_id: int) -> Mapping[str, Any]:
+        """An episode's ``guestcast`` and ``guestcrew``."""
+        answer = self._get(f"/episodes/{int(episode_id)}?embed[]=guestcast&embed[]=guestcrew") or {}
+        return answer.get("_embedded") or {}
+
     def upcoming(self) -> List[Dict[str, Any]]:
         """The next episode of every series TVmaze knows, soonest first. One call, a few MB."""
         found = _kept.get("upcoming")

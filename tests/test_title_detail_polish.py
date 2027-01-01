@@ -30,6 +30,7 @@ class TestTitleDetailPolish(unittest.TestCase):
                     "title": "Harbor Station",
                     "year": 2022,
                     "tmdb_id": 99100,
+                    "tvdb_id": 7001,
                     "summary": "A coastal relay drama.",
                 }
             ]
@@ -127,17 +128,16 @@ class TestTitleDetailPolish(unittest.TestCase):
         self.assertEqual(ep["season_number"], 1)
         self.assertEqual(ep["episode_number"], 1)
 
-    def test_episode_thumb_falls_back_to_tmdb_still_when_plex_thumb_missing(self) -> None:
+    def test_episode_thumb_falls_back_to_tvmaze_when_the_server_has_none(self) -> None:
         settings = SimpleNamespace(
             plex_url="http://127.0.0.1:32400",
             plex_token="tok-demo",
-            tmdb_api_key="tmdb-demo",
             features=SimpleNamespace(multi_user_enabled=False),
         )
         user = SimpleNamespace(id="u-owner", role="owner", youth_mode=False)
 
         async def fake_fetch(plan, _settings):
-            if "image.tmdb.org" in plan.url:
+            if "static.tvmaze.com" in plan.url:
                 return b"\xff\xd8\xff\xd9", "image/jpeg"
             raise ArtUnavailable("plex 404")
 
@@ -147,12 +147,8 @@ class TestTitleDetailPolish(unittest.TestCase):
                 new=AsyncMock(side_effect=fake_fetch),
             ),
             patch(
-                "projectionist.connectors.tmdb.TMDBClient.tv_season_details",
-                return_value={
-                    "episodes": [
-                        {"episode_number": 2, "still_path": "/still-s5e2.jpg"},
-                    ]
-                },
+                "projectionist.library.episode_facts.episodes",
+                return_value=[{"episode": 2, "still_url": "https://static.tvmaze.com/s5e2.jpg"}],
             ),
         ):
             body, content_type, _etag = asyncio.run(

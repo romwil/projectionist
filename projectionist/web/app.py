@@ -625,7 +625,7 @@ _SECURITY_HEADERS = {
     "X-XSS-Protection": "0",
     "Content-Security-Policy": (
         "default-src 'self'; "
-        "img-src 'self' https://image.tmdb.org https://metadata-static.plex.tv https://artworks.thetvdb.com "
+        "img-src 'self' https://image.tmdb.org https://metadata-static.plex.tv https://artworks.thetvdb.com https://static.tvmaze.com "
         "https://assets.fanart.tv data:; "
         # VIS-014 / PRIV-009: fonts are self-hosted — no fonts.googleapis.com /
         # fonts.gstatic.com origin needed in style-src or font-src anymore.

@@ -309,6 +309,7 @@ def research_person(
         result["profile"] = {
             "known_for_department": str(details.get("known_for_department") or ""),
             "biography": str(details.get("biography") or ""),
+            "source_url": str(details.get("source_url") or ""),
             "birthday": str(details.get("birthday") or ""),
             "place_of_birth": str(details.get("place_of_birth") or ""),
         }

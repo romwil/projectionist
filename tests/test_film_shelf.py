@@ -178,6 +178,14 @@ class ReadingToolTests(ShelfCase):
         self.assertIn("read_about_film", offered)
         self.assertNotIn("read_about_subject", offered)
 
+    def test_wikipedia_text_from_the_research_lookups_is_credited_too(self) -> None:
+        registry = ToolRegistry(self.db, Settings(), DEFAULT_LENS_ID)
+        registry._credit({"source_url": "https://en.wikipedia.org/wiki/Example_Film_(1951)"})
+        registry._credit({"source_url": "https://en.wikipedia.org/wiki/Example_Film_(1951)"})
+        registry._credit({"source_url": "https://www.wikidata.org/wiki/Q1"})
+        registry._credit({})
+        self.assertEqual([s["title"] for s in registry.sources], ["Example Film (1951)"])
+
     def test_sources_are_part_of_the_saved_answer(self) -> None:
         from projectionist.agent.curator import _append_sources_block, _finalize_chat_blocks
 

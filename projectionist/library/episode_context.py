@@ -1,13 +1,13 @@
-"""Episode page: the member's own progress, the season strip, and TMDB credits.
+"""Episode page: the member's own progress, the season strip, and credits.
 
 - ``progress`` / ``resume`` / ``watched``: this member's state from
   ``user_title_progress``, never the household ``view_count``
   (docs/roadmap/accepted/2026-12-02-continue-watching-per-member.md).
 - ``season_episodes``: every episode of this season in the library, each with the
   member's progress, for the "More in Season N" strip.
-- ``still_url``, ``guest_stars``, ``writers``, ``directors``: one TMDB season call.
-  Without TMDB (or when it fails) these are empty and the page falls back to the
-  show's art.
+- ``still_url``: our own picture route, when the media server or TVmaze has a still.
+- ``guest_stars``, ``writers``, ``directors``: from TVmaze; ``facts_from`` is the page to credit.
+  Without TVmaze these are empty and the page falls back to the show's art.
 """
 
 from __future__ import annotations
@@ -15,7 +15,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Mapping, Optional
 
-from projectionist.library import member_progress
+from projectionist.library import episode_facts, member_progress
+from projectionist.library.cached_art import art_route
 from projectionist.library.episodes import normalize_iso_date
 
 logger = logging.getLogger(__name__)
@@ -50,7 +51,7 @@ def _season_rows(db: Any, show_item_id: int, season: int) -> List[Dict[str, Any]
     with db.connect() as conn:
         rows = conn.execute(
             """
-            SELECT rating_key, title, season_number, episode_number, duration_ms, runtime_minutes, aired_at
+            SELECT rating_key, title, season_number, episode_number, duration_ms, runtime_minutes, aired_at, thumb_url
             FROM library_episodes
             WHERE show_item_id = ? AND season_number = ?
             ORDER BY episode_number ASC
@@ -58,6 +59,12 @@ def _season_rows(db: Any, show_item_id: int, season: int) -> List[Dict[str, Any]
             (int(show_item_id), int(season)),
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def _show_numbers(db: Any, show_item_id: int) -> Dict[str, Any]:
+    with db.connect() as conn:
+        row = conn.execute("SELECT tvdb_id, imdb_id FROM library_items WHERE id = ?", (show_item_id,)).fetchone()
+    return dict(row) if row else {}
 
 
 def _show_extras(db: Any, show_item_id: int) -> Dict[str, Any]:
@@ -85,65 +92,19 @@ def _show_extras(db: Any, show_item_id: int) -> Dict[str, Any]:
     }
 
 
-def _person(entry: Mapping[str, Any], client: Any) -> Dict[str, Any]:
-    pid = entry.get("id")
-    return {
-        "name": str(entry.get("name") or "").strip(),
-        "tmdb_person_id": int(pid) if isinstance(pid, int) or str(pid or "").isdigit() else None,
-        "character": str(entry.get("character") or "").strip(),
-        "profile_url": client.profile_url(entry.get("profile_path")) if client else "",
-    }
-
-
-def tmdb_season_extras(
-    season_payload: Mapping[str, Any], episode_number: Optional[int], client: Any
-) -> Dict[str, Any]:
-    """Stills and air dates for the whole season, plus this episode's credits."""
-    stills: Dict[int, str] = {}
-    air_dates: Dict[int, str] = {}
-    current: Mapping[str, Any] = {}
-    for entry in season_payload.get("episodes") or []:
-        if not isinstance(entry, Mapping):
-            continue
-        try:
-            number = int(entry.get("episode_number"))
-        except (TypeError, ValueError):
-            continue
-        still = client.backdrop_url(entry.get("still_path"), size="w780") if client else ""
-        if still:
-            stills[number] = still
-        air = normalize_iso_date(entry.get("air_date"))
-        if air:
-            air_dates[number] = air
-        if episode_number is not None and number == int(episode_number):
-            current = entry
-    crew = [c for c in current.get("crew") or [] if isinstance(c, Mapping)]
-
-    def names(jobs: set) -> List[Dict[str, Any]]:
-        seen: set = set()
-        out: List[Dict[str, Any]] = []
-        for member in crew:
-            if str(member.get("job") or "") not in jobs:
-                continue
-            person = _person(member, client)
-            if person["name"] and person["name"] not in seen:
-                seen.add(person["name"])
-                out.append(person)
-        return out
-
-    guests = [
-        _person(g, client)
-        for g in (current.get("guest_stars") or [])[:GUEST_LIMIT]
-        if isinstance(g, Mapping) and g.get("name")
+def _in_library(db: Any, people: List[Dict[str, str]]) -> List[Dict[str, Any]]:
+    """Each person with our own number, so their name opens their page. Shared names get none."""
+    with db.connect() as conn:
+        known = {
+            person["name"]: conn.execute(
+                "SELECT id FROM people WHERE name = ? LIMIT 2", (person["name"],)
+            ).fetchall()
+            for person in people
+        }
+    return [
+        {**person, "person_id": int(known[person["name"]][0]["id"]) if len(known[person["name"]]) == 1 else None}
+        for person in people
     ]
-    return {
-        "stills": stills,
-        "air_dates": air_dates,
-        "overview": str(current.get("overview") or "").strip(),
-        "guest_stars": guests,
-        "writers": names({"Writer", "Teleplay", "Story", "Screenplay"}),
-        "directors": names({"Director"}),
-    }
 
 
 def attach_episode_context(
@@ -188,32 +149,13 @@ def attach_episode_context(
     show_key = str(show.get("rating_key") or "").strip()
     if show_key:
         # Cached art only: the upstream address stays on the server.
-        from projectionist.library.cached_art import art_route
-
         show["poster_url"] = art_route("show", "rating_key", show_key, "poster")
         show["backdrop_url"] = art_route("show", "rating_key", show_key, "backdrop")
 
-    extras: Dict[str, Any] = {
-        "stills": {},
-        "air_dates": {},
-        "overview": "",
-        "guest_stars": [],
-        "writers": [],
-        "directors": [],
-    }
-    tmdb_key = getattr(settings, "tmdb_api_key", "") if settings is not None else ""
-    if tmdb_key and show.get("tmdb_id") and season is not None:
-        try:
-            from projectionist.connectors.tmdb import TMDBClient
-
-            client = TMDBClient(tmdb_key, timeout=8)
-            extras = tmdb_season_extras(
-                client.tv_season_details(int(show["tmdb_id"]), int(season)),
-                payload.get("episode_number"),
-                client,
-            )
-        except Exception:
-            logger.debug("TMDB season extras unavailable", exc_info=True)
+    published: Dict[int, Dict[str, Any]] = {}
+    if show_item_id and season is not None:
+        found = episode_facts.episodes(_show_numbers(db, int(show_item_id)), season=int(season))
+        published = {int(entry["episode"]): entry for entry in found}
 
     payload["plex_machine_id"] = ""
     plex_url = str(getattr(settings, "plex_url", "") or "") if settings is not None else ""
@@ -226,15 +168,25 @@ def attach_episode_context(
         except Exception:
             logger.debug("Plex machine id unavailable", exc_info=True)
 
-    stills: Dict[int, str] = extras["stills"]
-    air_dates: Dict[int, str] = extras.get("air_dates") or {}
+    own_stills = {str(r["rating_key"]) for r in season_rows if r.get("thumb_url")}
+
+    def still(rating_key: Any, episode_number: Any) -> Optional[str]:
+        """Our own picture route, which tries the media server first."""
+        outside = (published.get(episode_number) or {}).get("still_url")
+        if rating_key and (str(rating_key) in own_stills or outside):
+            return art_route("episode", "rating_key", str(rating_key), "thumb")
+        return None
+
+    air_dates = {k: day for k, entry in published.items() if (day := normalize_iso_date(entry["air_date"]))}
     number = payload.get("episode_number")
-    payload["still_url"] = stills.get(int(number)) if number is not None else None
-    payload["guest_stars"] = extras["guest_stars"]
-    payload["writers"] = extras["writers"]
-    payload["directors"] = extras["directors"]
-    if not str(episode.get("summary") or "").strip() and extras["overview"]:
-        episode["summary"] = extras["overview"]
+    current = published.get(number) or {}
+    payload["still_url"] = still(key, number)
+    people = episode_facts.people(current["id"]) if current else {}
+    for role in ("guest_stars", "writers", "directors"):
+        payload[role] = _in_library(db, (people.get(role) or [])[:GUEST_LIMIT])
+    payload["facts_from"] = current.get("url") or ""
+    if not str(episode.get("summary") or "").strip() and current.get("overview"):
+        episode["summary"] = current["overview"]
     ep_air_date = normalize_iso_date(episode.get("air_date") or episode.get("aired_at"))
     if not ep_air_date and number is not None:
         ep_air_date = air_dates.get(int(number))
@@ -257,9 +209,7 @@ def attach_episode_context(
                 if r.get("episode_number") is not None
                 else None
             ),
-            "still_url": stills.get(int(r["episode_number"]))
-            if r.get("episode_number") is not None
-            else None,
+            "still_url": still(r.get("rating_key"), r.get("episode_number")),
             "progress": _progress_shape(rows.get(str(r.get("rating_key") or ""))),
             "current": str(r.get("rating_key") or "") == key,
         }
@@ -271,7 +221,7 @@ def attach_episode_context(
         same_season = (
             neighbor.get("season_number") == season and neighbor.get("episode_number") is not None
         )
-        neighbor["still_url"] = stills.get(int(neighbor["episode_number"])) if same_season else None
+        neighbor["still_url"] = still(neighbor.get("rating_key"), neighbor["episode_number"]) if same_season else None
         neighbor_air = normalize_iso_date(neighbor.get("air_date"))
         if not neighbor_air and same_season:
             neighbor_air = air_dates.get(int(neighbor["episode_number"]))

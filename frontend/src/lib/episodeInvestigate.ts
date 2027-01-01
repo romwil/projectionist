@@ -121,7 +121,7 @@ export function isAllUncertainBatch(rows: JsParam) {
 }
 
 export function rowHasReviewStills(row: JsParam) {
-  return Boolean((row?.stills || []).length || (row?.tmdb_stills || []).length);
+  return Boolean((row?.stills || []).length || (row?.reference_stills || []).length);
 }
 
 export function defaultRowSelected(row: JsParam) {

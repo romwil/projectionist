@@ -61,6 +61,8 @@ def store(db: Database, item_id: int, facts: Mapping[str, Any]) -> None:
                 (item_id, facts.get("series") or "", time.time()),
             )
             if not facts:
+                # Whatever is there came from TMDB.
+                conn.execute("UPDATE library_items SET keywords = '[]' WHERE id = ?", (item_id,))
                 return
             conn.execute(
                 """

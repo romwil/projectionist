@@ -125,7 +125,8 @@ class TitleResearchTests(unittest.TestCase):
             "Simpsley", year=2026, media_type="movie", imdb_id="tt43140642", tmdb_id=1725116
         )
 
-    def test_research_reports_unconfigured_optional_sources(self) -> None:
+    @patch("projectionist.research.title_research.fetch_extract", return_value="")
+    def test_research_reports_unconfigured_optional_sources(self, _extract) -> None:
         from projectionist.research.title_research import research_title
 
         result = research_title(Settings(), title="Unknown", media_type="movie")
