@@ -33,9 +33,8 @@ def ask(key: str, question: Callable[[], Any], seconds: Optional[float] = None) 
     try:
         return job.result(timeout=WAIT_SECONDS if seconds is None else seconds), True
     except TooSlow:
-        if job.done():
-            raise
-        return None, False
+        # It can arrive just as the wait ends.
+        return (job.result(), True) if job.done() else (None, False)
 
 
 def _work(key: str, question: Callable[[], Any], job: "Future[Any]") -> None:

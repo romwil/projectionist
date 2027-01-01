@@ -35,3 +35,19 @@ export function followLateFacts<T extends WithFacts>(
     clearTimeout(timer);
   };
 }
+
+/** An episode's late facts, without undoing what was marked watched while they were on their way. */
+export function withLateEpisodeFacts(shown: any, late: any): any {
+  if (!shown) return late;
+  const progress = new Map((shown.season_episodes || []).map((one: any) => [String(one.rating_key), one.progress]));
+  return {
+    ...late,
+    watched: shown.watched,
+    progress: shown.progress,
+    resume: shown.resume,
+    season_episodes: (late.season_episodes || []).map((one: any) => ({
+      ...one,
+      progress: progress.get(String(one.rating_key)) ?? one.progress,
+    })),
+  };
+}

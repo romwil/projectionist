@@ -37,7 +37,7 @@ import { usePreparePlay } from "../lib/preparePlay";
 import { toast } from "../lib/toast";
 import PlayFromStart from "../components/PlayFromStart";
 import { peekAuthSnapshot } from "../lib/authGate.js";
-import { followLateFacts } from "../lib/lateFacts";
+import { followLateFacts, withLateEpisodeFacts } from "../lib/lateFacts";
 
 type Credit = {
   name: string;
@@ -146,8 +146,11 @@ function EpisodeDetailPageContent() {
         if (!active) return;
         setPayload(data);
         setWatched(Boolean(data?.watched));
-        // Only the facts: "watched" may have been changed here since.
-        stopFollowing = followLateFacts(data, () => getLibraryEpisode(ratingKey), setPayload);
+        stopFollowing = followLateFacts(
+          data,
+          () => getLibraryEpisode(ratingKey),
+          (late) => setPayload((shown: any) => withLateEpisodeFacts(shown, late)),
+        );
       })
       .catch((err) => {
         if (active) setError(err?.message || "Could not load this episode.");

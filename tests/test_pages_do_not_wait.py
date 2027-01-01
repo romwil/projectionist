@@ -6,6 +6,8 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import Future
+from concurrent.futures import TimeoutError as TooSlow
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -56,6 +58,14 @@ class InTimeTests(unittest.TestCase):
         for n in range(in_time.MOST_AT_ONCE + 5):
             self.assertEqual(in_time.ask(f"many:{n}", slow, 0.01), (None, False))
         self.assertLessEqual(len(asked), in_time.MOST_AT_ONCE)
+
+    def test_an_answer_that_comes_as_the_wait_ends_is_used(self) -> None:
+        late = Future()
+        late.set_result("just in time")
+        with patch.object(late, "result", side_effect=[TooSlow(), "just in time"]), patch.dict(
+            in_time._running, {"edge": late}
+        ):
+            self.assertEqual(in_time.ask("edge", self._slow, 0.01), ("just in time", True))
 
     def test_a_failure_reaches_the_caller(self) -> None:
         def fail():

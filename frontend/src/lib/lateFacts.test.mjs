@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { followLateFacts } from "./lateFacts.ts";
+import { followLateFacts, withLateEpisodeFacts } from "./lateFacts.ts";
 
 const settle = async () => {
   for (let i = 0; i < 5; i += 1) await Promise.resolve();
@@ -57,5 +57,41 @@ describe("followLateFacts", () => {
     await pass(60_000);
     assert.equal(load.mock.callCount(), 1);
     assert.equal(show.mock.callCount(), 0);
+  });
+});
+
+describe("withLateEpisodeFacts", () => {
+  it("takes the facts and keeps what the member did meanwhile", () => {
+    const shown = {
+      facts_pending: true,
+      watched: false,
+      progress: { offset_ms: 0, completed: true },
+      resume: null,
+      guest_stars: [],
+      season_episodes: [
+        { rating_key: "e1", air_date: "", progress: { completed: true } },
+        { rating_key: "e2", air_date: "", progress: { completed: false } },
+      ],
+    };
+    const late = {
+      facts_pending: false,
+      watched: false,
+      progress: { offset_ms: 9, completed: false },
+      resume: { offset_ms: 9 },
+      guest_stars: [{ name: "Guest Person" }],
+      season_episodes: [
+        { rating_key: "e1", air_date: "2004-05-06", progress: { completed: false } },
+        { rating_key: "e2", air_date: "2004-05-13", progress: { completed: false } },
+      ],
+    };
+    const page = withLateEpisodeFacts(shown, late);
+    assert.equal(page.guest_stars.length, 1);
+    assert.equal(page.facts_pending, false);
+    assert.equal(page.progress.completed, true);
+    assert.equal(page.resume, null);
+    assert.deepEqual(
+      page.season_episodes.map((e) => [e.air_date, e.progress.completed]),
+      [["2004-05-06", true], ["2004-05-13", false]],
+    );
   });
 });
