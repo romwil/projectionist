@@ -75,6 +75,90 @@ class ValidateDraftTests(unittest.TestCase):
         with self.assertRaises(sd.DraftError):
             sd.validate_draft({"sources": [{"use": "L9"}]}, CATALOGUE)
 
+    def test_a_source_that_names_several_things_becomes_one_source_for_each(self) -> None:
+        # The real model answers this way: "S119 | S139 | S159" in one "use".
+        raw = {
+            "sources": [
+                {"key": "a", "use": "S1 | S2 | S99", "label": "Cartoons", "weight": "high", "season_to": 1},
+                {"key": "b", "use": "C1 | recent", "order": "newest_first"},
+            ],
+            "blocks": [
+                {"label": "Evening", "days": "weekdays", "start": "19:00", "end": "23:00", "pattern": "pairs", "sources": ["a"]},
+                {"label": "Opener", "days": "sat", "start": "20:00", "end": "23:00", "pattern": "feature", "sources": ["b"], "feature": "b"},
+            ],
+        }
+        draft, warnings = sd.validate_draft(raw, CATALOGUE)
+        self.assertEqual(
+            [(s["kind"], s["ref"], s["label"]) for s in draft["sources"]],
+            [
+                ("show", "show-a", "Show A"),
+                ("show", "show-b", "Show B"),
+                ("collection", "77", "Example Collection"),
+                ("recently_added", "", "Recently added"),
+            ],
+        )
+        self.assertEqual([s["weight"] for s in draft["sources"]], ["high", "high", "normal", "normal"])
+        self.assertNotIn("season_to", draft["sources"][0])
+        self.assertEqual(draft["blocks"][0]["source_ids"], ["#0", "#1"])
+        self.assertEqual((draft["blocks"][1]["source_ids"], draft["blocks"][1]["feature_source_id"]), (["#2", "#3"], "#2"))
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("S99", warnings[0])
+
+    def test_a_copied_format_example_still_reads_as_the_filter_it_describes(self) -> None:
+        for use in ("C | filter | shuffle", "S | filter | in_order", "filter | recent"):
+            with self.subTest(use=use):
+                draft, warnings = sd.validate_draft({"sources": [{"use": use, "genres": ["Comedy"]}]}, CATALOGUE)
+                self.assertEqual([(s["kind"], s["filters"]) for s in draft["sources"]], [("filter", {"genres": ["Comedy"]})])
+                self.assertEqual(warnings, [])
+
+    def test_several_values_never_let_in_what_the_library_does_not_have(self) -> None:
+        for source in (
+            {"use": "S98 | S99"},
+            {"use": "C | filter | shuffle", "genres": ["Western"]},
+            {"use": "L | C | S"},
+            {"use": "Example List | Show A"},
+            {"use": ["S99", None, 7]},
+        ):
+            with self.subTest(source=source), self.assertRaises(sd.DraftError):
+                sd.validate_draft({"sources": [source]}, CATALOGUE)
+
+    def test_a_source_goes_by_its_real_title_and_a_mixed_up_id_is_put_right(self) -> None:
+        raw = {
+            "sources": [
+                {"key": "a", "use": "C1", "label": "show a"},
+                {"key": "b", "use": "S2", "label": "Something Else"},
+                {"key": "c", "use": "C1", "label": "Example"},
+            ]
+        }
+        draft, warnings = sd.validate_draft(raw, CATALOGUE)
+        self.assertEqual(
+            [(s["kind"], s["ref"], s["label"]) for s in draft["sources"]],
+            [("show", "show-a", "Show A"), ("show", "show-b", "Show B"), ("collection", "77", "Example Collection")],
+        )
+        self.assertEqual(warnings, [])
+
+    def test_too_many_sources_are_shared_out_so_every_block_keeps_some(self) -> None:
+        shows = [{"id": f"S{n}", "ref": f"show-{n}", "title": f"Show {n}", "seasons": 1} for n in range(1, 41)]
+        raw = {
+            "sources": [
+                {"key": "a", "use": " | ".join(f"S{n}" for n in range(1, 39))},
+                {"key": "b", "use": "S39 | S40"},
+            ],
+            "blocks": [{"label": "Late", "start": "22:00", "end": "24:00", "sources": ["b"]}],
+        }
+        draft, warnings = sd.validate_draft(raw, {**CATALOGUE, "shows": shows})
+        self.assertEqual(len(draft["sources"]), sd.MAX_SOURCES)
+        late = [draft["sources"][int(ref[1:])]["ref"] for ref in draft["blocks"][0]["source_ids"]]
+        self.assertEqual(late, ["show-39", "show-40"])
+        self.assertEqual(len(warnings), 1)
+
+    def test_the_prompt_shows_no_list_of_choices_as_if_it_were_a_value(self) -> None:
+        example = sd.SYSTEM_PROMPT[: sd.SYSTEM_PROMPT.index("Rules:")]
+        self.assertNotIn("|", example)
+        # The example itself is a valid answer.
+        draft, warnings = sd.validate_draft(sd.extract_json_object(example), {**CATALOGUE, "decades": [1940]})
+        self.assertEqual((len(draft["sources"]), len(draft["blocks"]), warnings), (2, 1, []))
+
 
 class DraftChannelTests(unittest.TestCase):
     def test_without_an_llm_it_falls_back_to_keywords_and_says_so(self) -> None:
