@@ -181,10 +181,15 @@ def refresh_profile_note(
     try:
         note = ""
         for _attempt in range(2):
-            line = run_sync(
-                _generate_async(db, model_settings, user=user, summary=summary, last_year=last_year)
-            )
-            if _GENDERED.search(line):
+            try:
+                line = run_sync(
+                    _generate_async(db, model_settings, user=user, summary=summary, last_year=last_year)
+                )
+            except Exception:  # noqa: BLE001
+                if not note:
+                    raise
+                break  # The first line was only too long, and can be shortened.
+            if not line or _GENDERED.search(line):
                 continue
             note = line
             if len(line) <= NOTE_MAX_CHARS:

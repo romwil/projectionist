@@ -166,6 +166,23 @@ class HonestGenreTests(Base):
         ):
             self.assertEqual(self.applied(claim + " Comedy kept you company."), standard + " Comedy kept you company.")
 
+    def test_other_ways_to_say_the_whole_year_are_caught_even_beside_the_total(self) -> None:
+        good = "Drama took 107 of your 127 finishes."
+        for claim in (
+            "Everything you watched was Drama.",
+            "You watched nothing but Drama.",
+            "Your whole year was Drama.",
+            "Every single thing you put on was Drama.",
+            "It was Drama exclusively.",
+            "It was 100% Drama.",
+        ):
+            self.assertEqual(self.applied(f"{good} {claim}"), good, claim)
+
+    def test_a_right_sentence_is_kept_beside_one_that_is_dropped(self) -> None:
+        right = "Drama took 107 of your 127 finishes, and it held all year."
+        self.assertEqual(self.applied(right + " You finished every episode. Comedy came next."), right + " Comedy came next.")
+        self.assertEqual(self.applied(right), right)
+
     def test_true_words_stay_as_written(self) -> None:
         good = "Drama took 107 of your 127 finishes. You weren't serious all the time."
         self.assertEqual(self.applied(good), good)
@@ -291,6 +308,19 @@ class ProfileLineInJanuaryTests(Base):
     def test_a_line_that_is_too_long_is_asked_for_again_then_shortened(self) -> None:
         self.assertEqual(self.lines("word " * 80, "You had a good year."), ("You had a good year.", 2))
         self.assertTrue(self.lines("word " * 80, "word " * 80)[0].endswith("word…"))
+
+    def test_a_long_line_is_kept_when_the_second_try_gives_nothing(self) -> None:
+        for second in ("", RuntimeError("no answer")):
+            with self.db.connect() as conn:
+                conn.execute("DELETE FROM user_profile_notes")
+            replies = [provider_reply("word " * 80), second if isinstance(second, Exception) else provider_reply(second)]
+            with (
+                patch("projectionist.agent.providers.get_chat_provider"),
+                patch.object(profile_note, "_model_settings_for", return_value=Settings()),
+                patch("projectionist.telemetry.llm_track.tracked_chat", AsyncMock(side_effect=replies)),
+            ):
+                line = profile_note.refresh_profile_note(self.db, Settings(), self.user(), force=True)
+            self.assertTrue(line.endswith("word…"), line)
 
     def test_a_really_new_member_has_no_last_year(self) -> None:
         prompt = self.prompt(datetime(2027, 1, 2, tzinfo=timezone.utc))

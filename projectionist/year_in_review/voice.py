@@ -217,26 +217,34 @@ _GENRE_NUMBERS = {
     "movie_genre": ("movie_genre_counts", "movie_completions"),
     "tv_genre": ("tv_genre_counts", "episode_completions"),
 }
-_WHOLE = re.compile(r"\b(all|every|only|entire|entirely|exclusively)\b[^.!?]*\b(finish\w*|episodes?|films?|movies?)\b", re.I)
+# Words that take a genre for the whole. Too wide is fine: the plain line says the same with numbers.
+_WHOLE = re.compile(
+    r"\b(all|every|each|only|entire|entirely)\b[^.!?]*\b(finish\w*|episodes?|films?|movies?|titles?|shows?|things?|one)\b"
+    r"|\b(everything|exclusively|nothing (but|else)|wall[- ]to[- ]wall)\b"
+    r"|\b(whole|entire) year\b|\b100 ?(%|percent\b)",
+    re.I,
+)
 
 
 def _held_to_the_numbers(chapter: Mapping[str, Any], body: str, rollup: Mapping[str, Any]) -> str:
-    """The model is told not to take a genre for the whole year, and sometimes does. Sentences
-    that do are dropped, and the standard line with both numbers takes their place."""
+    """The model is told not to take a genre for the whole year, and sometimes does. Sentences that do
+    are dropped. Unless one that is left gives both numbers, the standard line is put in front."""
     fields = _GENRE_NUMBERS.get(str(chapter.get("kind") or ""))
     counts = (rollup.get(fields[0]) or {}) if fields else {}
     if not fields or not counts:
         return body
     top, total = max(int(n) for n in counts.values()), int(rollup.get(fields[1]) or 0)
-    numbers = set(re.findall(r"\d+", body.replace(",", "")))
-    if top >= total or (str(total) in numbers and not _WHOLE.search(body)):
+    if top >= total:
         return body
-    kept = [
-        sentence
-        for sentence in re.split(r"(?<=[.!?])\s+", body)
-        if not _WHOLE.search(sentence) and str(top) not in re.findall(r"\d+", sentence.replace(",", ""))
-    ]
-    return " ".join([str(chapter.get("body") or ""), *kept]).strip()
+
+    def numbers(sentence: str) -> set:
+        return set(re.findall(r"\d+", sentence.replace(",", "")))
+
+    both = {str(top), str(total)}
+    kept = [s for s in re.split(r"(?<=[.!?])\s+", body) if not _WHOLE.search(s)]
+    if not any(both <= numbers(s) for s in kept):
+        kept = [str(chapter.get("body") or ""), *(s for s in kept if str(top) not in numbers(s))]
+    return " ".join(kept).strip()
 
 
 def _apply_voice_payload(reel: Dict[str, Any], payload: Mapping[str, Any]) -> None:
