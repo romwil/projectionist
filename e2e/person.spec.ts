@@ -153,6 +153,21 @@ test.describe("Person detail", () => {
     await expect(page.locator(".pp-grid .poster").first()).toBeVisible();
   });
 
+  test("opens before the life story is here, and shows it when it comes", async ({ page }) => {
+    await stubPersonApis(page);
+    let asked = 0;
+    await page.route(/\/api\/person\/\d+$/, (route) => {
+      asked += 1;
+      const late = asked === 1 ? { biography: "", biography_url: "", facts_pending: true } : { facts_pending: false };
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...PERSON, ...late }) });
+    });
+    await page.goto("/person/7001");
+    await expect(page.getByTestId("person-title-card")).toHaveCount(4);
+    await expect(page.getByTestId("person-bio-source")).toHaveCount(0);
+    await expect(page.getByTestId("person-bio-source")).toBeVisible({ timeout: 10_000 });
+    expect(asked).toBe(2);
+  });
+
   test("Search beyond runs only on press, shows queue state and adds to queue", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     let hits = 0;

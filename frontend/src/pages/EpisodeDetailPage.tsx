@@ -37,6 +37,7 @@ import { usePreparePlay } from "../lib/preparePlay";
 import { toast } from "../lib/toast";
 import PlayFromStart from "../components/PlayFromStart";
 import { peekAuthSnapshot } from "../lib/authGate.js";
+import { followLateFacts, withLateEpisodeFacts } from "../lib/lateFacts";
 
 type Credit = {
   name: string;
@@ -137,6 +138,7 @@ function EpisodeDetailPageContent() {
   useEffect(() => {
     if (!ratingKey) return undefined;
     let active = true;
+    let stopFollowing = () => {};
     setError("");
     setPayload(null);
     getLibraryEpisode(ratingKey)
@@ -144,12 +146,18 @@ function EpisodeDetailPageContent() {
         if (!active) return;
         setPayload(data);
         setWatched(Boolean(data?.watched));
+        stopFollowing = followLateFacts(
+          data,
+          () => getLibraryEpisode(ratingKey),
+          (late) => setPayload((shown: any) => withLateEpisodeFacts(shown, late)),
+        );
       })
       .catch((err) => {
         if (active) setError(err?.message || "Could not load this episode.");
       });
     return () => {
       active = false;
+      stopFollowing();
     };
   }, [ratingKey, episodeAttempt]);
 

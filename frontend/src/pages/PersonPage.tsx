@@ -52,6 +52,7 @@ import {
   playableUnwatched,
 } from "../lib/personPageNew";
 import { libraryWatchTo } from "../lib/theaterPlayer";
+import { followLateFacts } from "../lib/lateFacts";
 
 const EMPTY_LIBRARY_COPY =
   "Their biography is here, but nothing in your shelves is credited to them yet.";
@@ -123,14 +124,20 @@ function PersonPageContent() {
   // The parent keys this page by person, so state starts fresh for each one.
   useEffect(() => {
     let active = true;
+    let stopFollowing = () => {};
     setError("");
     getPerson(personRef)
-      .then((payload) => active && setPerson(payload))
+      .then((payload) => {
+        if (!active) return;
+        setPerson(payload);
+        stopFollowing = followLateFacts(payload, () => getPerson(personRef), setPerson);
+      })
       .catch((err) => {
         if (active) setError((err as { message?: string }).message || "Could not load person.");
       });
     return () => {
       active = false;
+      stopFollowing();
     };
   }, [personRef, loadAttempt]);
 
