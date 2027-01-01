@@ -95,6 +95,15 @@ ENGINE_SESSION_MEDIA_PATH = re.compile(r"^/api/playback/sessions/[^/]+/[^/]+/.+"
 # Live Antenna playlists and segments: the per-viewer path token is the credential
 # (same rule as the engine). Leave (POST) and tune still need a member session.
 LIVE_OTA_STREAM_MEDIA_PATH = re.compile(r"^/api/live-ota/streams/[^/]+/[^/]+/[^/]+$")
+LIBRARY_PLAYBACK_TOKEN_PATH = re.compile(
+    r"^/api/library/playback/[^/]+/t/[^/]+/.+"
+)
+LIVE_CHANNELS_TOKEN_PATH = re.compile(
+    r"^/api/live-channels/stream/[^/]+/t/[^/]+/.+"
+)
+WEATHER_TOKEN_PATH = re.compile(
+    r"^/api/live/weather/t/[^/]+/(audio|image)/[^/]+$"
+)
 PLEX_PIN_POLL_PATH = re.compile(r"^/api/auth/plex/pin/\d+$")
 PLEX_PIN_NONCE_COOKIE = "plex_pin_nonce"
 PLEX_PIN_NONCE_HEADER = "x-projectionist-pin-nonce"
@@ -568,6 +577,12 @@ def is_public_handshake(method: str, path: str) -> bool:
     if key[0] == "GET" and ENGINE_SESSION_MEDIA_PATH.match(cleaned):
         return True
     if key[0] == "GET" and LIVE_OTA_STREAM_MEDIA_PATH.match(cleaned):
+        return True
+    if key[0] == "GET" and LIBRARY_PLAYBACK_TOKEN_PATH.match(cleaned):
+        return True
+    if key[0] == "GET" and LIVE_CHANNELS_TOKEN_PATH.match(cleaned):
+        return True
+    if key[0] == "GET" and WEATHER_TOKEN_PATH.match(cleaned):
         return True
     if cleaned.startswith("/api/webhooks/"):
         return True

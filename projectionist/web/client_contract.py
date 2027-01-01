@@ -100,6 +100,7 @@ CLIENT_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/library/playback/{session_id}/index.m3u8"),
         ("GET", "/api/library/playback/{session_id}/master.m3u8"),
         ("GET", "/api/library/playback/{session_id}/{path:path}"),
+        ("GET", "/api/library/playback/{session_id}/t/{token}/{path:path}"),
         ("GET", "/api/live-channels/on-now"),
         ("GET", "/api/live-channels/guide"),
         ("POST", "/api/live-channels/tune"),
@@ -108,6 +109,9 @@ CLIENT_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/live/weather"),
         ("GET", "/api/live/weather/audio/{name}"),
         ("GET", "/api/live/weather/image/{image_id}"),
+        ("GET", "/api/live/weather/t/{token}/audio/{name}"),
+        ("GET", "/api/live/weather/t/{token}/image/{image_id}"),
+        ("GET", "/api/live-channels/stream/{channel_id}/t/{token}/{path:path}"),
     }
 )
 

@@ -16,6 +16,7 @@ from projectionist.library.playback import (
     YouthBlockedError,
     change_playback_quality,
     get_session,
+    session_for_media_token,
     iter_chunked,
     ping_plex_session,
     proxy_session_asset,
@@ -421,6 +422,29 @@ def library_playback_master(
     if native is not None:
         return RedirectResponse(native[1].master_url(), status_code=307)
     return _playback_stream_response(session_id, "index.m3u8", user=user)
+
+
+@router.get("/api/library/playback/{session_id}/t/{token}/{path:path}")
+def library_playback_token_path(session_id: str, token: str, path: str):
+    """HLS playlist or segment. The path token is the credential."""
+    try:
+        session = session_for_media_token(session_id, token)
+        asset = proxy_session_asset(session, path, media_token=token)
+    except PlaybackError as error:
+        _raise_playback(error, "Library stream unavailable")
+        raise
+    except Exception as error:  # noqa: BLE001
+        _raise_playback(error, "Library stream unavailable")
+        raise
+    return StreamingResponse(
+        asset["stream"] if asset.get("stream") is not None else iter_chunked(asset["body"]),
+        media_type=str(asset.get("media_type") or "application/octet-stream"),
+        status_code=int(asset.get("status") or 200),
+        headers={
+            "Cache-Control": "no-store",
+            "Access-Control-Expose-Headers": "Content-Type",
+        },
+    )
 
 
 @router.get("/api/library/playback/{session_id}/{path:path}")

@@ -7,10 +7,12 @@ keeps Tunarr off the wire.
 
 from __future__ import annotations
 
+import hmac
 import logging
 import re
-import threading
+import secrets
 import sqlite3
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -264,6 +266,9 @@ class PlaybackSession:
     peak_probed: bool = False
     # Set by stop_playback: a progress report still on its way changes nothing.
     closed: bool = False
+    # Nonce for the path token a player fetches without a bearer (SEC-036a).
+    media_nonce: str = field(default_factory=lambda: secrets.token_urlsafe(16))
+    media_token_seen_at: float = field(default_factory=time.time)
     # Plex reports, one at a time, so the stop's is always the last.
     report_lock: Any = field(default_factory=threading.RLock, repr=False, compare=False)
 
@@ -312,8 +317,40 @@ def validate_playback_path(relative_path: str) -> str:
     return cleaned
 
 
-def playback_proxy_base(session_id: str) -> str:
-    return f"/api/library/playback/{quote(str(session_id), safe='')}"
+def playback_proxy_base(session_id: str, media_token: str = "") -> str:
+    base = f"/api/library/playback/{quote(str(session_id), safe='')}"
+    token = str(media_token or "").strip()
+    if token:
+        return f"{base}/t/{quote(token, safe='')}"
+    return base
+
+
+def _library_token_stream_url(session: PlaybackSession) -> str:
+    from projectionist.web.path_tokens import library_token_url
+
+    return library_token_url(session.session_id, session.media_nonce)
+
+
+def session_for_media_token(session_id: str, token: str) -> PlaybackSession:
+    """Load a library session by its path token. Wrong or expired is 404."""
+    from projectionist.engine.session import MEDIA_TOKEN_TTL_SECONDS
+    from projectionist.web.path_tokens import derive_path_token
+
+    sid = validate_session_id(session_id)
+    with _lock:
+        _purge_expired_locked()
+        session = _sessions.get(sid)
+    if session is None or session.closed:
+        raise PlaybackError("That playback session has ended.", status_code=404)
+    expected = derive_path_token("library", sid, session.media_nonce)
+    given = str(token or "")
+    if not given or not hmac.compare_digest(expected, given):
+        raise PlaybackError("That playback session has ended.", status_code=404)
+    seen = float(session.media_token_seen_at or session.created_at or 0)
+    if time.time() - seen >= float(MEDIA_TOKEN_TTL_SECONDS):
+        raise PlaybackError("That playback session has ended.", status_code=404)
+    session.media_token_seen_at = time.time()
+    return session
 
 
 def playlist_resolution_path(playlist_path: str) -> str:
@@ -1178,11 +1215,12 @@ def _proxy_uri_for_plex(
     session_id: str,
     plex_base: str,
     playlist_path: str,
+    media_token: str = "",
 ) -> str:
     text = str(uri or "").strip()
     if not text:
         return text
-    proxy_root = playback_proxy_base(session_id)
+    proxy_root = playback_proxy_base(session_id, media_token)
     plex_root = str(plex_base or "").strip().rstrip("/")
     plex_host = urlparse(plex_root).netloc.lower()
 
@@ -1223,6 +1261,7 @@ def _proxy_uri_for_plex(
             session_id=session_id,
             plex_base=plex_root,
             playlist_path=resolved_playlist,
+            media_token=media_token,
         )
     return f"{proxy_root}/{joined.lstrip('/')}"
 
@@ -1323,6 +1362,7 @@ def rewrite_plex_hls_playlist(
     playlist_path: str,
     variant_bandwidth: Optional[int] = None,
     variant_average: Optional[int] = None,
+    media_token: str = "",
 ) -> str:
     """Rewrite playlist URIs onto the Projectionist proxy; strip PMS host + token.
 
@@ -1352,6 +1392,7 @@ def rewrite_plex_hls_playlist(
                         session_id=session_id,
                         plex_base=plex_base,
                         playlist_path=playlist_path,
+                        media_token=media_token,
                     )
                     return f'URI="{proxied}"'
 
@@ -1364,6 +1405,7 @@ def rewrite_plex_hls_playlist(
             session_id=session_id,
             plex_base=plex_base,
             playlist_path=playlist_path,
+            media_token=media_token,
         )
         out_lines.append(proxied)
     ending = "\n" if source.endswith("\n") else ""
@@ -1735,6 +1777,7 @@ def session_public_payload(session: PlaybackSession, *, can_resume: Optional[boo
     return {
         "session_id": session.session_id,
         "stream_url": f"{playback_proxy_base(session.session_id)}/index.m3u8",
+        "token_stream_url": _library_token_stream_url(session),
         "duration_ms": int(session.duration_ms or 0),
         "view_offset_ms": offset,
         "title": session.title,
@@ -2274,6 +2317,7 @@ def proxy_session_asset(
     relative_path: str,
     *,
     fetch: Optional[FetchFn] = None,
+    media_token: str = "",
 ) -> Dict[str, Any]:
     # Media segments stream straight through unless a test injects ``fetch``.
     stream_media = fetch is None
@@ -2364,6 +2408,7 @@ def proxy_session_asset(
             playlist_path=rewrite_base,
             variant_bandwidth=variant_bandwidth,
             variant_average=variant_average,
+            media_token=media_token,
         )
         return {
             "body": rewritten.encode("utf-8"),

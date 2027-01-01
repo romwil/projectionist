@@ -1075,6 +1075,7 @@ def play_source_for_channel(
         offset_ms=elapsed_ms,
     )
     stream_url = str(payload.get("stream_url") or "")
+    token_stream_url = str(payload.get("token_stream_url") or payload.get("master_url") or "")
     base.update(
         {
             "stream_url": stream_url,
@@ -1084,6 +1085,8 @@ def play_source_for_channel(
             "duration_ms": payload.get("duration_ms"),
         }
     )
+    if token_stream_url:
+        base["token_stream_url"] = token_stream_url
     return base
 
 

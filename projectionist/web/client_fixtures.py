@@ -12,6 +12,7 @@ import base64
 import importlib
 import json
 import os
+import re
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,6 +67,29 @@ _FROZEN_TIMES = {
 }
 
 
+_PATH_TOKEN = re.compile(r"/t/[^/]+/")
+_NATIVE_MEDIA_TOKEN = re.compile(
+    r"(/api/playback/sessions/[^/]+/)[^/]+(/)"
+)
+
+
+def _freeze_path_tokens(node: Any) -> None:
+    """Path tokens are HMACs of the session secret. Examples use one stand-in."""
+    if isinstance(node, dict):
+        for key, value in list(node.items()):
+            if key == "media_token" and isinstance(value, str) and value:
+                node[key] = "path-fixture-token"
+            elif isinstance(value, str) and "/t/" in value:
+                node[key] = _PATH_TOKEN.sub("/t/path-fixture-token/", value)
+            elif isinstance(value, str) and "/api/playback/sessions/" in value:
+                node[key] = _NATIVE_MEDIA_TOKEN.sub(r"\1native-fixture-token\2", value)
+            else:
+                _freeze_path_tokens(value)
+    elif isinstance(node, list):
+        for item in node:
+            _freeze_path_tokens(item)
+
+
 def _freeze_times(node: Any) -> None:
     """Test rows are inserted on the wall clock. Examples use one fixed instant."""
     if isinstance(node, dict):
@@ -95,19 +119,26 @@ def _envelope(
         "content_type": content_type,
     }
     if example_path:
-        body["example_path"] = example_path
+        frozen_example = _PATH_TOKEN.sub("/t/path-fixture-token/", example_path)
+        body["example_path"] = _NATIVE_MEDIA_TOKEN.sub(
+            r"\1native-fixture-token\2", frozen_example
+        )
     if query:
         body["query"] = query
     if "json" in content_type or response.content[:1] in (b"{", b"["):
         payload = response.json()
         _freeze_times(payload)
+        _freeze_path_tokens(payload)
         body["body"] = payload
     elif (
         content_type.startswith("text/")
         or "mpegurl" in content_type
         or content_type.endswith("+json")
     ):
-        body["body_text"] = response.text
+        frozen_text = _PATH_TOKEN.sub("/t/path-fixture-token/", response.text)
+        body["body_text"] = _NATIVE_MEDIA_TOKEN.sub(
+            r"\1native-fixture-token\2", frozen_text
+        )
     else:
         body["body_base64"] = base64.b64encode(response.content).decode("ascii")
         body["byte_length"] = len(response.content)
@@ -811,6 +842,16 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 client.get(f"/api/library/playback/{session_id}/segment0.ts"),
                 example_path=f"/api/library/playback/{session_id}/segment0.ts",
             )
+            token_url = str(started.json().get("token_stream_url") or "")
+            token = "path-fixture-token"
+            if "/t/" in token_url:
+                token = token_url.split("/t/", 1)[1].split("/", 1)[0]
+            keep(
+                "GET",
+                "/api/library/playback/{session_id}/t/{token}/{path:path}",
+                client.get(f"/api/library/playback/{session_id}/t/{token}/index.m3u8"),
+                example_path=f"/api/library/playback/{session_id}/t/{token}/index.m3u8",
+            )
             keep(
                 "POST",
                 "/api/playback/events",
@@ -856,6 +897,12 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 "/api/live-channels/tune",
                 client.post("/api/live-channels/tune", json={"channel_id": "station-a"}),
             )
+            keep(
+                "GET",
+                "/api/live-channels/stream/{channel_id}/t/{token}/{path:path}",
+                client.get("/api/live-channels/stream/station-a/t/path-fixture-token/index.m3u8"),
+                example_path="/api/live-channels/stream/station-a/t/path-fixture-token/index.m3u8",
+            )
             keep("GET", "/api/live/sources", client.get("/api/live/sources"))
             ota_stream = "0" * 16
             keep(
@@ -887,6 +934,21 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 "/api/live/weather/image/{image_id}",
                 client.get(f"/api/live/weather/image/{image_id}"),
                 example_path=f"/api/live/weather/image/{image_id}",
+            )
+            weather_token = "path-fixture-token"
+            if weather_response.status_code == 200:
+                weather_token = str(weather_response.json().get("media_token") or weather_token)
+            keep(
+                "GET",
+                "/api/live/weather/t/{token}/audio/{name}",
+                client.get(f"/api/live/weather/t/{weather_token}/audio/{audio_name}"),
+                example_path=f"/api/live/weather/t/{weather_token}/audio/{audio_name}",
+            )
+            keep(
+                "GET",
+                "/api/live/weather/t/{token}/image/{image_id}",
+                client.get(f"/api/live/weather/t/{weather_token}/image/{image_id}"),
+                example_path=f"/api/live/weather/t/{weather_token}/image/{image_id}",
             )
         missing = {f"{method} {path}" for method, path in CLIENT_ROUTES} - set(recorded)
         if missing:
