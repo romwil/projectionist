@@ -150,7 +150,10 @@ def register_auth_routes(app):
 
     @router.get("/api/auth/me")
     def auth_me(user=Depends(get_current_user_dep)) -> Dict[str, Any]:
+        from projectionist.notifications.newsletters import member_curator
+
         payload = user.to_dict()
+        payload["curator_name"] = member_curator(_db(), {"id": user.id})["name"]
         if bool(getattr(user, "is_youth", False)):
             from projectionist.youth.asks import owner_display_name
             from projectionist.youth.grants import above_limit_locked

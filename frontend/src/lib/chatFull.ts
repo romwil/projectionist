@@ -11,7 +11,7 @@ import type {
   JsParam,
   LibraryItem,
 } from "../api/types";
-import { curatorDisplayName } from "./curatorName";
+import { memberCuratorName } from "./curatorName";
 import { curatorPanelIdentity } from "./curatorPanel";
 import { pickTitlePath, warnUnlinkedPickOnce } from "./titleLinks";
 
@@ -213,11 +213,10 @@ export function resolveChatCuratorProfile(
       curatorCtx.curators.find((c) => c.id === curatorCtx.activeCuratorId) ||
       curatorCtx.curators[0];
     if (match) {
-      // Nobody chosen: the household's name for the curator, as everywhere else.
-      const unchosen = !curatorCtx.userCuratorId && match.id === curatorCtx.activeCuratorId;
-      const name = unchosen
-        ? curatorDisplayName(persona, match)
-        : String(match.name || "").trim() || "Your curator";
+      // This member's curator has the name used everywhere else; another voice has its own.
+      const own = String(match.name || "").trim() || "Your curator";
+      const name =
+        match.id === curatorCtx.activeCuratorId ? memberCuratorName(curatorCtx, null, match) : own;
       return {
         id: match.id,
         name,

@@ -15,12 +15,10 @@ const professor = { id: "academic-critic", name: "Academic Critic", nickname: "T
 const host = { id: "host", name: "Host", nickname: "The Host" };
 
 describe("memberCuratorName", () => {
-  const curators = [{ id: "academic-critic", name: "The Professor" }];
-  it("uses the member's own choice, then the household's name", () => {
+  it("uses the server's name for this member, then the household's", () => {
     const household = { curator_name: "Roger" };
-    assert.equal(memberCuratorName({ curators, userCuratorId: "academic-critic" }, household), "The Professor");
-    assert.equal(memberCuratorName({ curators, userCuratorId: null }, household), "Roger");
-    assert.equal(memberCuratorName({ curators, userCuratorId: "gone" }, household), "Roger");
+    assert.equal(memberCuratorName({ curatorName: "The Professor" }, household), "The Professor");
+    assert.equal(memberCuratorName({ curatorName: "" }, household), "Roger");
     assert.equal(memberCuratorName(null, null), GENERIC_CURATOR_NAME);
   });
 });
