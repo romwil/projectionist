@@ -318,7 +318,12 @@ export default function JoinPage() {
 
   const hasFatalError = !loading && (!invite || Boolean(error));
   const greetingName = joined?.preferredName || joined?.displayName || preferredName.trim();
-  const lede = joinLede({ loading, hasInvite: Boolean(invite), methods });
+  const lede = joinLede({
+    loading,
+    hasInvite: Boolean(invite),
+    methods,
+    plexMatched: Boolean(invite?.plex_matched),
+  });
 
   return (
     <div className="au" data-testid="auth-join-page">
@@ -542,6 +547,11 @@ export default function JoinPage() {
                   <p className="auj-eyebrow">Step 2 of 3 · Sign in</p>
                   <h1 className="au-h">Set up your sign-in</h1>
                   <p className="au-s">{lede}</p>
+                  {invite?.plex_matched ? (
+                    <p className="au-s" data-testid="join-plex-matched">
+                      Your viewing is already matched to your Plex user. Connect Plex later only if you want your watchlist.
+                    </p>
+                  ) : null}
 
                   {activeCurator ? (
                     <div className="auj-summary" data-testid="join-step2-summary">

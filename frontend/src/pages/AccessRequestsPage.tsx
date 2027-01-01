@@ -5,6 +5,7 @@ import {
   denyAccessRequest,
   listAccessRequests,
   listInvites,
+  listPlexUsersForInvite,
   revokeInvite,
 } from "../api/client";
 import AdminStatusStrip from "../components/admin/AdminStatusStrip";
@@ -76,6 +77,10 @@ export default function AccessRequestsPage() {
   const [feedback, setFeedback] = useState("");
   const [busyId, setBusyId] = useState("");
   const [joinLink, setJoinLink] = useState("");
+  const [plexUsers, setPlexUsers] = useState<
+    { id: string; name: string; linked_to?: string | null; available?: boolean }[]
+  >([]);
+  const [pickedPlex, setPickedPlex] = useState("");
 
   const [createRole, setCreateRole] = useState("member");
   const [createYouth, setCreateYouth] = useState(false);
@@ -97,6 +102,9 @@ export default function AccessRequestsPage() {
 
   useEffect(() => {
     reload();
+    listPlexUsersForInvite()
+      .then((body) => setPlexUsers(Array.isArray(body?.items) ? body.items : []))
+      .catch(() => setPlexUsers([]));
   }, [reload]);
 
   function optionsFor(id: string) {
@@ -192,6 +200,7 @@ export default function AccessRequestsPage() {
         is_youth: createYouth,
         email: createEmail.trim() || undefined,
         allowed_methods: createMethods,
+        expected_plex_user_id: pickedPlex || undefined,
       })) as ItemsPayload<Invite>;
       const path = result?.join_path || result?.join_url || "";
       if (path) {
@@ -400,6 +409,52 @@ export default function AccessRequestsPage() {
                     onClick={() => setCreateYouth((prev) => !prev)}
                   />
                 </div>
+              </div>
+
+              <div className="ay-row" data-testid="invite-plex-user">
+                <div className="ay-row-copy">
+                  <p className="ay-row-title">Their Plex user</p>
+                  <p className="ay-row-desc">
+                    So their watch history lines up. They won’t need a Plex password to join.
+                  </p>
+                </div>
+              </div>
+              <div className="ay-stack" data-testid="invite-plex-picker">
+                {plexUsers.map((plex) => {
+                  const blocked = plex.available === false;
+                  return (
+                    <label
+                      key={plex.id}
+                      className="ay-row"
+                      data-testid={`invite-plex-${plex.id}`}
+                      style={blocked ? { opacity: 0.45 } : undefined}
+                    >
+                      <input
+                        type="radio"
+                        name="invite-plex-user"
+                        value={plex.id}
+                        disabled={blocked}
+                        checked={pickedPlex === plex.id}
+                        onChange={() => setPickedPlex(plex.id)}
+                      />
+                      <span>{plex.name}</span>
+                      <span style={{ marginLeft: "auto" }}>
+                        {blocked ? `linked to ${plex.linked_to || "another member"}` : "on your Plex server"}
+                      </span>
+                    </label>
+                  );
+                })}
+                <label className="ay-row" data-testid="invite-plex-none">
+                  <input
+                    type="radio"
+                    name="invite-plex-user"
+                    value=""
+                    checked={pickedPlex === ""}
+                    onChange={() => setPickedPlex("")}
+                  />
+                  <span>No Plex user</span>
+                  <span style={{ marginLeft: "auto" }}>they can connect one later</span>
+                </label>
               </div>
 
               <div className="ay-row" data-testid="access-join-link">

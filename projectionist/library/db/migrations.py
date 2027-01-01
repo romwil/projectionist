@@ -13,6 +13,7 @@ import logging
 import re
 import sqlite3
 import time
+import uuid
 from typing import TYPE_CHECKING, Callable, List, Sequence, Tuple
 
 from ._shared import SCHEMA
@@ -336,6 +337,83 @@ def _notification_kinds(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -
     del db
     for kind in ("approval", "live-antenna"):
         _widen_notification_kind(conn, kind)
+
+
+def _linked_accounts(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Plex and Seerr live on the person as linked accounts, not as a second identity (SEC-029)."""
+    del db
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS linked_accounts (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            server_user_id TEXT NOT NULL,
+            account_id TEXT,
+            token_enc TEXT,
+            created_at REAL NOT NULL,
+            UNIQUE(provider, server_user_id),
+            UNIQUE(user_id, provider),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_linked_accounts_user ON linked_accounts(user_id)"
+    )
+    now = time.time()
+    users = conn.execute(
+        """
+        SELECT id, plex_user_id, plex_token_enc, seerr_user_id
+        FROM users
+        """
+    ).fetchall()
+    for row in users:
+        user_id = str(row["id"])
+        plex_id = str(row["plex_user_id"] or "").strip()
+        if plex_id:
+            taken = conn.execute(
+                """
+                SELECT user_id FROM linked_accounts
+                WHERE provider = 'plex' AND server_user_id = ?
+                """,
+                (plex_id,),
+            ).fetchone()
+            if taken is None:
+                conn.execute(
+                    """
+                    INSERT INTO linked_accounts (
+                        id, user_id, provider, server_user_id, account_id, token_enc, created_at
+                    ) VALUES (?, ?, 'plex', ?, ?, ?, ?)
+                    """,
+                    (
+                        uuid.uuid4().hex,
+                        user_id,
+                        plex_id,
+                        plex_id,
+                        row["plex_token_enc"],
+                        now,
+                    ),
+                )
+        seerr_id = row["seerr_user_id"]
+        if seerr_id is not None and str(seerr_id).strip():
+            seerr_clean = str(int(seerr_id))
+            taken = conn.execute(
+                """
+                SELECT user_id FROM linked_accounts
+                WHERE provider = 'seerr' AND server_user_id = ?
+                """,
+                (seerr_clean,),
+            ).fetchone()
+            if taken is None:
+                conn.execute(
+                    """
+                    INSERT INTO linked_accounts (
+                        id, user_id, provider, server_user_id, account_id, token_enc, created_at
+                    ) VALUES (?, ?, 'seerr', ?, NULL, NULL, ?)
+                    """,
+                    (uuid.uuid4().hex, user_id, seerr_clean, now),
+                )
 
 
 def _credential_hardening(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
@@ -1739,6 +1817,7 @@ def _build_migrations() -> List[Migration]:
         (113, "tmdb_leftovers", _tmdb_leftovers),
         (114, "notification_kinds", _notification_kinds),
         (115, "credential_hardening", _credential_hardening),
+        (116, "linked_accounts", _linked_accounts),
     ]
 
 

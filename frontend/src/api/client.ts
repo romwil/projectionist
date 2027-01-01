@@ -667,6 +667,7 @@ export interface JoinInviteInfo {
   curator?: PublicCurator | null;
   curator_locked?: boolean;
   youth_max_rating?: string | null;
+  plex_matched?: boolean;
 }
 
 export interface ValidateInviteResponse {
@@ -1378,6 +1379,20 @@ export async function listInvites({ status }: JsonObject = {}) {
   const search = new URLSearchParams();
   if (status) search.set("status", status);
   return api(`/admin/invites${search.toString() ? `?${search}` : ""}`);
+}
+
+export async function listLinkedAccounts() {
+  return api("/linked-accounts");
+}
+
+export async function unlinkLinkedAccount(provider: string) {
+  return api(`/linked-accounts/${encodeURIComponent(provider)}/unlink`, {
+    method: "POST",
+  });
+}
+
+export async function listPlexUsersForInvite() {
+  return api("/admin/plex-users");
 }
 
 export async function createInvite(payload: JsonObject = {}) {

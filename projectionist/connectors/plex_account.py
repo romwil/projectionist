@@ -86,6 +86,94 @@ def fetch_plex_account(auth_token: str, *, timeout: int = 20) -> Dict[str, Any]:
     return payload
 
 
+def fetch_plex_household_users(auth_token: str, *, timeout: int = 10) -> List[Dict[str, str]]:
+    """Plex Home and shared users the owner's token can see.
+
+    Each row is ``id`` (plex.tv account id), ``name``, and ``source`` (``home`` or
+    ``shared``). Failures return an empty list so the invite picker can still
+    offer "No Plex user".
+    """
+    token = str(auth_token or "").strip()
+    if not token:
+        return []
+    headers = {
+        **plex_oauth_headers(get_or_create_client_id()),
+        "X-Plex-Token": token,
+    }
+    seen: Dict[str, Dict[str, str]] = {}
+
+    def _add(user_id: str, name: str, source: str) -> None:
+        cleaned_id = str(user_id or "").strip()
+        cleaned_name = str(name or "").strip() or cleaned_id
+        if not cleaned_id or cleaned_id in seen:
+            return
+        seen[cleaned_id] = {"id": cleaned_id, "name": cleaned_name, "source": source}
+
+    try:
+        home = request_json(
+            "https://plex.tv/api/v2/home/users",
+            headers=headers,
+            timeout=timeout,
+        )
+        rows = home if isinstance(home, list) else (home.get("users") if isinstance(home, dict) else [])
+        if isinstance(rows, list):
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                _add(
+                    str(item.get("id") or item.get("uuid") or ""),
+                    str(item.get("title") or item.get("username") or item.get("friendlyName") or ""),
+                    "home",
+                )
+    except Exception:  # noqa: BLE001
+        pass
+
+    try:
+        shared = request_json(
+            "https://plex.tv/api/v2/shared_servers/owned",
+            headers=headers,
+            timeout=timeout,
+        )
+        rows = shared if isinstance(shared, list) else []
+        if isinstance(rows, list):
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                invited = item.get("invited") if isinstance(item.get("invited"), dict) else item
+                if not isinstance(invited, dict):
+                    invited = item
+                _add(
+                    str(
+                        invited.get("id")
+                        or item.get("userID")
+                        or item.get("userId")
+                        or ""
+                    ),
+                    str(
+                        invited.get("title")
+                        or invited.get("username")
+                        or item.get("username")
+                        or item.get("email")
+                        or ""
+                    ),
+                    "shared",
+                )
+    except Exception:  # noqa: BLE001
+        pass
+
+    try:
+        owner = fetch_plex_account(token, timeout=timeout)
+        _add(
+            str(owner.get("id") or ""),
+            str(owner.get("username") or owner.get("title") or owner.get("email") or ""),
+            "home",
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+    return list(seen.values())
+
+
 def fetch_plex_server_token(auth_token: str, machine_id: str, *, timeout: int = 5) -> str:
     """The token Plex gives this account for one server; empty when the server isn't shared with it.
 

@@ -89,6 +89,7 @@ Invite: `GET /api/invites/validate?token=…` stays public. The body is the invi
     "approvals": 1,          // one approvals object; session joins use it
     "cached_art": 1,         // same fact as features.cached_art
     "household_addresses": 1, // home and away on the signed-in payload
+    "linked_accounts": 1, // Plex and Seerr on the person; not a sign-in method
     "holiday_shelves": 1,    // EXP-020 theme, roles, and grounded notes
     "rooms": 1,              // SES-002 named screens, no playback
     "session_object": 1,     // SES-003 owner, screen, position, level

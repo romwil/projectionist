@@ -35,13 +35,18 @@ export function joinLede({
   loading,
   hasInvite,
   methods,
+  plexMatched,
 }: {
   loading: boolean;
   hasInvite: boolean;
   methods: JoinMethods;
+  plexMatched?: boolean;
 }): string {
   if (loading) return "Checking invite…";
   if (!hasInvite) return "This invite is not available.";
+  if (plexMatched) {
+    return "Pick how you’ll sign in. No Plex password needed.";
+  }
   if (methods.plex) {
     return methods.local
       ? "Sign in with Plex to join. Username and password is a fallback on the same link."

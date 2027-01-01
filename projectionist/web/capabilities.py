@@ -28,6 +28,7 @@ def client_capabilities(settings: Any = None) -> dict[str, int]:
     """
     capabilities = {
         "device_pairing": 1,
+        "linked_accounts": 1,
         "device_code": 1,  # 11h browser sign-in with a short code and /link approval
         "throw": 1,
         "playback_engine": 1,  # ENG-003 session API, VOD fMP4 remux

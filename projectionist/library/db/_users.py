@@ -37,10 +37,25 @@ class UsersAuthMixin:
         return run_with_db_lock_retry(_read, label="get_user")
 
     def get_user_by_plex_id(self, plex_user_id: str) -> Optional[sqlite3.Row]:
+        cleaned = str(plex_user_id or "").strip()
+        if not cleaned:
+            return None
         with self.connect() as conn:
+            linked = conn.execute(
+                """
+                SELECT user_id FROM linked_accounts
+                WHERE provider = 'plex' AND server_user_id = ?
+                """,
+                (cleaned,),
+            ).fetchone()
+            if linked is not None:
+                return conn.execute(
+                    "SELECT * FROM users WHERE id = ?",
+                    (str(linked["user_id"]),),
+                ).fetchone()
             return conn.execute(
                 "SELECT * FROM users WHERE plex_user_id = ?",
-                (plex_user_id,),
+                (cleaned,),
             ).fetchone()
 
     def count_users_with_role(self, role: str) -> int:
@@ -109,7 +124,23 @@ class UsersAuthMixin:
             )
             row = conn.execute("SELECT * FROM users WHERE plex_user_id = ?", (plex_user_id,)).fetchone()
         assert row is not None
-        return self._row_to_user(row)
+        user = self._row_to_user(row)
+        self.upsert_linked_account(
+            user_id=str(user["id"]),
+            provider="plex",
+            server_user_id=str(plex_user_id),
+            account_id=str(plex_user_id),
+        )
+        if seerr_user_id is not None:
+            try:
+                self.upsert_linked_account(
+                    user_id=str(user["id"]),
+                    provider="seerr",
+                    server_user_id=str(int(seerr_user_id)),
+                )
+            except ValueError:
+                pass
+        return user
 
     def list_users(self, *, limit: int = 100) -> List[Dict[str, Any]]:
         with self.connect() as conn:
@@ -524,6 +555,15 @@ class UsersAuthMixin:
             ).fetchone()
             if claimed is not None:
                 raise ValueError("This Plex account is already linked to another member")
+            linked = conn.execute(
+                """
+                SELECT user_id FROM linked_accounts
+                WHERE provider = 'plex' AND server_user_id = ? AND user_id != ?
+                """,
+                (plex_clean, user_id),
+            ).fetchone()
+            if linked is not None:
+                raise ValueError("This Plex account is already linked to another member")
             try:
                 conn.execute(
                     """
@@ -540,6 +580,12 @@ class UsersAuthMixin:
                 raise ValueError("This Plex account is already linked to another member") from error
             row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         assert row is not None
+        self.upsert_linked_account(
+            user_id=user_id,
+            provider="plex",
+            server_user_id=plex_clean,
+            account_id=plex_clean,
+        )
         return self._row_to_user(row)
 
     def create_local_user(
@@ -621,8 +667,23 @@ class UsersAuthMixin:
                 "UPDATE users SET plex_token_enc = ? WHERE id = ?",
                 (token_enc, user_id),
             )
+            plex_id = conn.execute(
+                "SELECT plex_user_id FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+        plex_clean = str(plex_id["plex_user_id"] or "").strip() if plex_id is not None else ""
+        if plex_clean:
+            self.upsert_linked_account(
+                user_id=user_id,
+                provider="plex",
+                server_user_id=plex_clean,
+                account_id=plex_clean,
+                token_enc=token_enc,
+            )
 
     def get_user_plex_token_enc(self, user_id: str) -> Optional[str]:
+        linked = self.get_linked_account(user_id, "plex")
+        if linked is not None and linked.get("token_enc"):
+            return str(linked["token_enc"])
         with self.connect() as conn:
             row = conn.execute(
                 "SELECT plex_token_enc FROM users WHERE id = ?",
@@ -840,7 +901,7 @@ class UsersAuthMixin:
             "seerr_permissions": int(row["seerr_permissions"]) if row["seerr_permissions"] is not None else None,
             "avatar_url": str(row["avatar_url"]) if row["avatar_url"] is not None else None,
             "has_plex_token": bool(
-                "plex_token_enc" in keys and row["plex_token_enc"]
+                ("plex_token_enc" in keys and row["plex_token_enc"])
             ),
             "auth_method": str(row["auth_method"]) if "auth_method" in keys and row["auth_method"] is not None else "plex",
             "play_through_just_for_me": (

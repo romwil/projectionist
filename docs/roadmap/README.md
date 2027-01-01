@@ -121,8 +121,8 @@ Checked against the code on `main` at 1.59.0. Statuses below name the release th
 | SEC-026 | Review the public handshake | done | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-027 | Give engine media tokens a lifetime. Pull request 333, `4c6a21ed` | done | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-028 | Remove the Plex-token sign-in. Pull request 345, in 1.59.6 | done | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-029 | Linked accounts on the person, and the move off the Plex columns | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-030 | Pick a media-server user on the invite, then three onboarding steps | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-029 | Linked accounts on the person, and the move off the Plex columns | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-030 | Pick a media-server user on the invite, then three onboarding steps | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-031 | Built-in passkeys, in an isolated module. No companion container. TOTP and recovery codes already shipped with SEC-019 | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-032 | Plex sign-in is an owner option, off by default | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-033 | Ask existing members to add a passkey or a password | accepted | [SECURITY](../SECURITY.md#roadmap-items) |

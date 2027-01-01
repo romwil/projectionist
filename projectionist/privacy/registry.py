@@ -450,6 +450,15 @@ STORES: Tuple[PersonalStore, ...] = (
         covers_cols=("device_id", "label", "purpose", "consumed_at", "asked_from"),
     ),
     PersonalStore(
+        table="linked_accounts",
+        label="Plex and Seerr linked to your account, not used to sign in",
+        match=_direct("user_id"),
+        subject_cols=("user_id",),
+        erase="activity",
+        secret_cols=("token_enc",),
+        covers_cols=("provider", "server_user_id", "account_id"),
+    ),
+    PersonalStore(
         table="paired_devices",
         label="Paired Apple TV companions",
         match=_direct("user_id"),

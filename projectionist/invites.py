@@ -102,6 +102,7 @@ def public_validate_view(
         "curator": public_curator_view(effective_curator) if effective_curator else None,
         "curator_locked": is_youth,
         "youth_max_rating": str(youth_max_rating).strip() if (is_youth and youth_max_rating) else None,
+        "plex_matched": bool(str(invite.get("expected_plex_user_id") or "").strip()),
     }
 
 
@@ -165,6 +166,9 @@ def create_household_invite(
     if cleaned_role != "member":
         raise ValueError("role must be member")
     validated_curator = validate_invite_curator(curator_id, is_youth=is_youth)
+    from projectionist.linked_accounts import assert_plex_user_available
+
+    assert_plex_user_available(db, expected_plex_user_id)
     invite_id = uuid.uuid4().hex
     raw = generate_invite_token()
     token_hash = hash_invite_token(raw)
@@ -287,6 +291,11 @@ def redeem_local_invite(
     cleaned_preferred = str(preferred_name or "").strip()[:80] or None
 
     user_id = f"local-{secrets.token_hex(12)}"
+    expected_plex = str(invite.get("expected_plex_user_id") or "").strip() or None
+    if expected_plex:
+        from projectionist.linked_accounts import assert_plex_user_available
+
+        assert_plex_user_available(db, expected_plex)
     result = db.create_local_user_and_redeem_invite(
         invite_id=str(invite["id"]),
         user_id=user_id,
@@ -299,6 +308,11 @@ def redeem_local_invite(
         default_persona_id=resolved_curator,
         ui_theme=ui_theme,
     )
+    if expected_plex:
+        db.bind_plex_user_id(user_id, plex_user_id=expected_plex)
+        refreshed = db.get_user(user_id)
+        if refreshed is not None:
+            result["user"] = db._row_to_user(refreshed)
     return {
         "invite": public_invite_view(result["invite"]),
         "user": row_to_current_user_from_dict(result["user"]).to_dict(),
@@ -365,6 +379,27 @@ def provision_from_invite(
         default_persona_id=resolved_curator,
         ui_theme=ui_theme,
     )
+    bound_plex = str(
+        (result.get("user") or {}).get("plex_user_id")
+        or invite.get("expected_plex_user_id")
+        or ""
+    ).strip()
+    user_id_bound = str((result.get("user") or {}).get("id") or user_id)
+    if bound_plex and user_id_bound:
+        db.bind_plex_user_id(user_id_bound, plex_user_id=bound_plex)
+        refreshed = db.get_user(user_id_bound)
+        if refreshed is not None:
+            result["user"] = db._row_to_user(refreshed)
+    seerr_bound = (result.get("user") or {}).get("seerr_user_id")
+    if seerr_bound is not None and user_id_bound:
+        try:
+            db.upsert_linked_account(
+                user_id=user_id_bound,
+                provider="seerr",
+                server_user_id=str(int(seerr_bound)),
+            )
+        except (TypeError, ValueError):
+            pass
     return {
         "invite": result["invite"],
         "user": result["user"],

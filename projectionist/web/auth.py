@@ -1271,7 +1271,8 @@ def link_plex_identity(
     """Bind Plex onto an authenticated local-password user in one transaction."""
     enforce_rate_limit(request, bucket="auth_plex_link", limit=10, window_seconds=60)
     _ensure_plex_login_enabled()
-    if user.plex_user_id:
+    existing_token = db.get_user_plex_token_enc(user.id)
+    if user.plex_user_id and existing_token:
         raise HTTPException(status_code=400, detail="This account is already linked to Plex")
     row = db.get_user(user.id)
     if row is None:
@@ -1307,6 +1308,11 @@ def link_plex_identity(
     except Exception as error:  # noqa: BLE001
         raise HTTPException(status_code=401, detail="Invalid Plex token") from error
     plex_user_id, _display_name, email, avatar_url = _plex_profile_fields(profile)
+    picked = str(user.plex_user_id or db.linked_plex_user_id(user.id) or "").strip()
+    if picked and picked != str(plex_user_id):
+        from projectionist.linked_accounts import OWNER_PICK_DETAIL
+
+        raise HTTPException(status_code=409, detail=OWNER_PICK_DETAIL)
 
     try:
         updated = db.bind_plex_user_id(

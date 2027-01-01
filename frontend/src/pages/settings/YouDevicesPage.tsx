@@ -3,8 +3,10 @@ import {
   changePassword,
   getAuthMe,
   linkPlexAccount,
+  listLinkedAccounts,
   listMySignIns,
   pollPlexPinLogin,
+  unlinkLinkedAccount,
   signOutEverywhere,
   signOutMyBrowser,
   startPlexPinLogin,
@@ -57,6 +59,16 @@ export default function YouDevicesPage() {
   const [linkError, setLinkError] = useState("");
   const [linkStatus, setLinkStatus] = useState("");
   const [linkPollStop, setLinkPollStop] = useState<(() => void) | null>(null);
+  const [links, setLinks] = useState<
+    { provider: string; label: string; linked_as: string; has_token: boolean; purpose: string }[]
+  >([]);
+  const [unlinkBusy, setUnlinkBusy] = useState("");
+
+  function loadLinks() {
+    return listLinkedAccounts()
+      .then((body) => setLinks(Array.isArray(body?.items) ? body.items : []))
+      .catch(() => setLinks([]));
+  }
 
   function loadSignIns() {
     return listMySignIns()
@@ -79,6 +91,7 @@ export default function YouDevicesPage() {
       .then((payload) => setUser(payload?.user || null))
       .catch(() => setUser(null));
     void loadSignIns();
+    void loadLinks();
     return () => {
       if (typeof linkPollStop === "function") linkPollStop();
     };
@@ -232,6 +245,45 @@ export default function YouDevicesPage() {
       <SettingsPageHeader title="Sign-in & devices" testId="settings-devices-header">
         How you sign in, the browsers that are signed in, Apple TVs, and rooms.
       </SettingsPageHeader>
+
+      <SettingsPanel title="Linked accounts" testId="settings-linked-accounts" lead="not ways to sign in">
+        {links.length === 0 ? (
+          <p className="status status-secondary" data-testid="settings-linked-empty">
+            Nothing linked yet.
+          </p>
+        ) : (
+          links.map((item) => (
+            <KitRow
+              key={item.provider}
+              title={`${item.label} · ${item.linked_as}`}
+              description={item.purpose}
+              testId={`settings-linked-${item.provider}`}
+            >
+              {item.provider === "plex" && item.has_token ? (
+                <button
+                  type="button"
+                  className="ghost"
+                  data-testid="settings-unlink-plex"
+                  disabled={unlinkBusy === item.provider}
+                  onClick={() => {
+                    setUnlinkBusy(item.provider);
+                    void unlinkLinkedAccount(item.provider)
+                      .then(() => loadLinks())
+                      .finally(() => setUnlinkBusy(""));
+                  }}
+                >
+                  Unlink
+                </button>
+              ) : (
+                <span data-testid={`settings-linked-state-${item.provider}`}>linked</span>
+              )}
+            </KitRow>
+          ))
+        )}
+        <p className="status status-secondary" data-testid="settings-unlink-note">
+          Unlinking removes the saved token from this server.
+        </p>
+      </SettingsPanel>
 
       <SettingsPanel title="How you sign in" testId="settings-how-you-sign-in">
         <div data-testid="settings-link-plex">
