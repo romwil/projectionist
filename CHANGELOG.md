@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.60.2] — 2027-01-01
+
+Facts about your library come from open sources, the curator reads before it answers, and the player's clock stays right.
+
+### Highlights
+
+- **The curator reads about a film before it answers**, and links the pages it used.
+- **Each member hears only about their own watching.**
+- **The player's clock stays right** after a skip, a resume, or when Plex takes over.
+- **TMDB is optional and off.** Your library is read again by itself after the update, and films can start slowly for about 15 minutes meanwhile.
+
 ### Changed
 
 - **Facts about your library come from your media server, Wikidata, Wikipedia and TVmaze.** TMDB's terms don't allow use with AI or keeping its data longer than six months, so the curator no longer uses it and nothing from it is stored. Your library is read again by itself after the update. That takes minutes; what Wikidata adds (language, composer, camera, subjects) follows over about a day, and the older language and composer stay until then. Links to people keep working.
