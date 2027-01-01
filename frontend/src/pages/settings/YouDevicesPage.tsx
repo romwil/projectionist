@@ -11,7 +11,12 @@ import {
   signOutMyBrowser,
   startPlexPinLogin,
   getFeatures,
+  beginPasskeyRegister,
+  finishPasskeyRegister,
+  listMyPasskeys,
+  deleteMyPasskey,
 } from "../../api/client";
+import { credentialToJson, passkeysSupported, publicKeyFromServer } from "../../lib/passkeys";
 import AddDeviceSheet from "../../components/settings/AddDeviceSheet";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
@@ -67,6 +72,13 @@ export default function YouDevicesPage() {
   const [unlinkBusy, setUnlinkBusy] = useState("");
   const [addDeviceOpen, setAddDeviceOpen] = useState(false);
   const [appCanAddDevice, setAppCanAddDevice] = useState(false);
+  const [passkeysOn, setPasskeysOn] = useState(false);
+  const [passkeys, setPasskeys] = useState<{ id: string; name: string; created_at: number }[]>([]);
+  const [passkeyName, setPasskeyName] = useState("");
+  const [passkeyNaming, setPasskeyNaming] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyError, setPasskeyError] = useState("");
+  const [passkeyStatus, setPasskeyStatus] = useState("");
 
   function loadLinks() {
     return listLinkedAccounts()
@@ -95,7 +107,17 @@ export default function YouDevicesPage() {
       .then((payload) => setUser(payload?.user || null))
       .catch(() => setUser(null));
     getFeatures()
-      .then((features) => setAppCanAddDevice(Number(features?.capabilities?.app_door || 0) >= 1))
+      .then((features) => {
+        setAppCanAddDevice(Number(features?.capabilities?.app_door || 0) >= 1);
+        const methods = Array.isArray(features?.auth_methods) ? features.auth_methods : [];
+        const on = methods.includes("passkey");
+        setPasskeysOn(on);
+        if (on) {
+          void listMyPasskeys()
+            .then((body) => setPasskeys(Array.isArray(body?.passkeys) ? body.passkeys : []))
+            .catch(() => setPasskeys([]));
+        }
+      })
       .catch(() => setAppCanAddDevice(false));
     void loadSignIns();
     void loadLinks();
@@ -310,6 +332,112 @@ export default function YouDevicesPage() {
       </SettingsPanel>
 
       <SettingsPanel title="How you sign in" testId="settings-how-you-sign-in">
+        {passkeysOn ? (
+          <div data-testid="settings-passkeys">
+            <KitRow
+              title="Passkeys"
+              description="Face ID, Touch ID or a security key. The quickest way back in."
+              testId="settings-passkeys-row"
+            >
+              <button
+                type="button"
+                className="primary"
+                data-testid="add-passkey"
+                disabled={passkeyBusy}
+                onClick={() => {
+                  setPasskeyNaming(true);
+                  setPasskeyError("");
+                  setPasskeyStatus("");
+                }}
+              >
+                Add a passkey
+              </button>
+            </KitRow>
+            {passkeys.map((item) => (
+              <KitRow
+                key={item.id}
+                title={item.name}
+                description={
+                  item.created_at
+                    ? `Added ${new Date(item.created_at * 1000).toLocaleDateString()}`
+                    : "Added"
+                }
+                testId={`settings-passkey-${item.id}`}
+              >
+                <button
+                  type="button"
+                  className="ghost"
+                  data-testid={`remove-passkey-${item.id}`}
+                  onClick={() => {
+                    void deleteMyPasskey(item.id).then(() =>
+                      listMyPasskeys().then((body) =>
+                        setPasskeys(Array.isArray(body?.passkeys) ? body.passkeys : []),
+                      ),
+                    );
+                  }}
+                >
+                  Remove
+                </button>
+              </KitRow>
+            ))}
+            {passkeyNaming ? (
+              <form
+                data-testid="name-passkey-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!passkeysSupported()) {
+                    setPasskeyError("This browser can't add a passkey.");
+                    return;
+                  }
+                  setPasskeyBusy(true);
+                  setPasskeyError("");
+                  void beginPasskeyRegister()
+                    .then(async (began) => {
+                      const created = (await navigator.credentials.create({
+                        publicKey: publicKeyFromServer(began.publicKey),
+                      })) as PublicKeyCredential | null;
+                      if (!created)
+                        throw new Error("That didn't finish. Nothing was saved; try again.");
+                      await finishPasskeyRegister(
+                        String(began.challenge_id),
+                        credentialToJson(created),
+                        passkeyName.trim() || "Passkey",
+                      );
+                      const body = await listMyPasskeys();
+                      setPasskeys(Array.isArray(body?.passkeys) ? body.passkeys : []);
+                      setPasskeyNaming(false);
+                      setPasskeyName("");
+                      setPasskeyStatus("Passkey added. Next time, sign in with a glance.");
+                    })
+                    .catch(() => {
+                      setPasskeyError("That didn't finish. Nothing was saved; try again.");
+                    })
+                    .finally(() => setPasskeyBusy(false));
+                }}
+              >
+                <label>
+                  <span>Name this passkey</span>
+                  <input
+                    data-testid="passkey-name"
+                    value={passkeyName}
+                    onChange={(event) => setPasskeyName(event.target.value)}
+                    placeholder="This phone"
+                  />
+                </label>
+                <p className="status status-secondary">So you know which one to remove later.</p>
+                <button type="submit" className="primary" disabled={passkeyBusy}>
+                  Continue
+                </button>
+              </form>
+            ) : null}
+            {passkeyStatus ? (
+              <p className="status" data-testid="passkey-status">
+                {passkeyStatus}
+              </p>
+            ) : null}
+            {passkeyError ? <ActionError message={passkeyError} testId="passkey-error" /> : null}
+          </div>
+        ) : null}
         <div data-testid="settings-link-plex">
           <KitRow
             title="Plex"

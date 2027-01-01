@@ -441,6 +441,8 @@ class ApiAuthzTests(unittest.TestCase):
             ("GET", "/api/invites/validate"),
             ("POST", "/api/invites/redeem/local"),
             ("POST", "/api/auth/local/login"),
+            ("POST", "/api/auth/passkey/login/begin"),
+            ("POST", "/api/auth/passkey/login/finish"),
             ("POST", "/api/auth/plex/pin"),
             ("POST", "/api/auth/logout"),
             ("GET", "/api/auth/oidc/authorize"),

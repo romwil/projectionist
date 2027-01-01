@@ -48,7 +48,9 @@ Send `client` when the caller wants a device credential instead of `curatorx_ses
 { "methods": ["plex", "local", "oidc"], "access_requests_open": true }
 ```
 
-`methods` is the same list as `auth_methods`. `access_requests_open` is whether `POST /api/access-requests` is accepting requests. That route needs no cookie.
+`methods` is the same list as `auth_methods`. It may include `passkey` when that method is on and the household has a named address. `access_requests_open` is whether `POST /api/access-requests` is accepting requests. That route needs no cookie.
+
+Passkey sign-in stays on the user door. `POST /api/auth/passkey/login/begin` and `POST /api/auth/passkey/login/finish` run the ceremony. The origin must be a configured household address. A `client` object on finish returns a device credential instead of a cookie.
 
 ```bash
 # Local password. Omit client for the browser cookie.

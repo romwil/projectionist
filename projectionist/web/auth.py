@@ -68,6 +68,8 @@ PUBLIC_HANDSHAKE_EXACT = frozenset(
         ("GET", "/api/invites/validate"),
         ("POST", "/api/invites/redeem/local"),
         ("POST", "/api/auth/local/login"),
+        ("POST", "/api/auth/passkey/login/begin"),
+        ("POST", "/api/auth/passkey/login/finish"),
         ("POST", "/api/auth/plex/pin"),
         ("POST", "/api/auth/logout"),
         ("GET", "/api/auth/oidc/authorize"),
@@ -2271,6 +2273,10 @@ def sign_in_public(settings: Settings) -> Dict[str, Any]:
 def available_auth_methods(settings: Settings) -> List[str]:
     """Return the list of configured auth methods for the features endpoint."""
     methods: List[str] = []
+    from projectionist.identity.passkeys import passkeys_available
+
+    if passkeys_available(settings):
+        methods.append("passkey")
     if settings.auth.plex_login_enabled:
         methods.append("plex")
     if settings.auth.local_login_enabled:

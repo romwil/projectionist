@@ -26,6 +26,7 @@ export const ADMIN_SETTING_HOMES: Record<string, AdminSettingHome> = {
   "features.curator_ledger": { kind: "internal", reason: "only counts; set in settings.json" },
   "auth.mode": { kind: "page", area: "people", sub: "sign-in" },
   "auth.plex_login_enabled": { kind: "page", area: "people", sub: "sign-in" },
+  "auth.passkeys_enabled": { kind: "page", area: "people", sub: "sign-in" },
   "auth.oidc_enabled": { kind: "page", area: "people", sub: "sign-in" },
   "auth.local_login_enabled": { kind: "page", area: "people", sub: "sign-in" },
   "auth.require_totp": { kind: "page", area: "people", sub: "sign-in" },

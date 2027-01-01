@@ -5,11 +5,14 @@ import {
   formatApiError,
   getAuthMe,
   getFeatures,
+  beginPasskeyLogin,
+  finishPasskeyLogin,
   loginWithLocal,
   pollPlexPinLogin,
   startOidcLogin,
   startPlexPinLogin,
 } from "../api/client";
+import { credentialToJson, passkeysSupported, requestKeyFromServer } from "../lib/passkeys";
 import BrandLamp from "../components/BrandLamp";
 import AuthHostStrip from "../components/auth/AuthHostStrip";
 import ProjectorIllustration from "../components/brand/ProjectorIllustration";
@@ -229,9 +232,29 @@ export default function LoginPage() {
   }
 
   async function handlePasskeySignIn() {
-    setError(
-      "Passkey sign-in isn't available in this browser yet. Choose another sign-in option below.",
-    );
+    if (!passkeysSupported()) {
+      setError("This browser can't use a passkey. Choose another way to sign in.");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const began = await beginPasskeyLogin();
+      const assertion = (await navigator.credentials.get({
+        publicKey: requestKeyFromServer(began.publicKey),
+      })) as PublicKeyCredential | null;
+      if (!assertion) {
+        setError("That didn't finish. Try again.");
+        return;
+      }
+      await finishPasskeyLogin(String(began.challenge_id), credentialToJson(assertion));
+      const to = await postLoginDestination();
+      navigate(to, { replace: true });
+    } catch (signInError: unknown) {
+      setError(formatApiError(signInError) || "That passkey didn't match. Try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handlePlexSignIn() {
