@@ -4,6 +4,7 @@ import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { getLibraryEpisode } from "../../api/client";
 import { useTitleDetail } from "../../hooks/useTitleDetail.js";
 import { filmInfo, episodeInfo, type TitleInfo, type TitleInfoPerson } from "../../lib/titleInfo";
+import { followLateFacts } from "../../lib/lateFacts";
 
 function Icon({ name }: { name: string }) {
   return (
@@ -178,15 +179,20 @@ function EpisodePanel({ ratingKey, ...rest }: Omit<Props, "episode">) {
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    getLibraryEpisode(ratingKey)
+    let stopFollowing = () => {};
+    const load = () => getLibraryEpisode(ratingKey);
+    load()
       .then((payload) => {
-        if (active) setInfo(episodeInfo(payload));
+        if (!active) return;
+        setInfo(episodeInfo(payload));
+        stopFollowing = followLateFacts(payload, load, (complete) => setInfo(episodeInfo(complete)));
       })
       .catch((err: unknown) => {
         if (active) setError((err as Error)?.message || "Could not load the details.");
       });
     return () => {
       active = false;
+      stopFollowing();
     };
   }, [ratingKey]);
   return <Frame {...rest} info={info} error={error} />;

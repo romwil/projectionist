@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import logging
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 from projectionist.connectors.film_reference import FilmReference
+from projectionist.library import in_time
 
-logger = logging.getLogger(__name__)
 _NAMESAKES = 3
 
 
@@ -71,10 +70,11 @@ def find_person(db: Any, person_ref: str) -> Dict[str, Any]:
     return dict(row) if row else {}
 
 
-def outside_facts(db: Any, person: Mapping[str, Any]) -> Mapping[str, Any]:
-    """``person_facts``, or nothing when Wikidata can't be reached: the page still opens."""
+def outside_facts(db: Any, person: Mapping[str, Any]) -> Tuple[Mapping[str, Any], bool]:
+    """``(person_facts, still on their way)``. The page opens without them when Wikidata is slow or busy."""
+    number = int(person["id"])
     try:
-        return person_facts(db, int(person["id"]), FilmReference(timeout=8))
-    except RuntimeError as error:
-        logger.info("Nothing from Wikidata for person %s: %s", person.get("id"), error)
-        return {}
+        facts, here = in_time.ask(f"person:{number}", lambda: person_facts(db, number, FilmReference(timeout=8)))
+    except RuntimeError:
+        return {}, True
+    return facts or {}, not here
