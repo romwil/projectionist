@@ -20,6 +20,8 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from projectionist.llm_reply import reply_text
+
 logger = logging.getLogger(__name__)
 
 MAX_SENTENCE = 2000
@@ -429,25 +431,6 @@ def keyword_draft(sentence: str, catalogue: Mapping[str, Any]) -> Dict[str, Any]
     }
 
 
-def _response_text(response: Any) -> str:
-    if response is None:
-        return ""
-    if isinstance(response, str):
-        return response
-    if isinstance(response, Mapping):
-        content = response.get("content")
-        if isinstance(content, str):
-            return content
-        if isinstance(content, list):
-            return "".join(
-                str(part.get("text") or "") if isinstance(part, Mapping) else str(part) for part in content
-            )
-    content = getattr(response, "content", None)
-    if isinstance(content, str):
-        return content
-    return str(response)
-
-
 def extract_json_object(text: str) -> Dict[str, Any]:
     """The first JSON object in the model's answer (bare, or wrapped in prose or a code fence)."""
     text = str(text or "").strip()
@@ -481,7 +464,7 @@ def household_llm(settings: Any, db: Any, *, user_id: str = "") -> Optional[LlmC
         async def _run() -> Any:
             return await tracked_chat(db, provider, messages, purpose=PURPOSE_LIVE_STUDIO, user_id=user_id or None)
 
-        return _response_text(asyncio.run(_run()))
+        return reply_text(asyncio.run(_run()))
 
     return call
 

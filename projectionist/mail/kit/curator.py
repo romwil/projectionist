@@ -20,6 +20,7 @@ import threading
 from typing import Any, Dict, Iterable, Mapping, Optional, Sequence, Tuple
 
 from projectionist.async_bridge import run_sync
+from projectionist.llm_reply import reply_text
 from projectionist.mail.kit.model import ACCENT, CARD, Curator
 
 logger = logging.getLogger(__name__)
@@ -216,9 +217,9 @@ async def _generate(
         purpose=PURPOSE_PERSONA_CONSULT,
         meta={"user_id": user_id, "surface": "weekly_letter"},
     )
-    from projectionist.year_in_review.voice import _extract_json_object, _response_text
+    from projectionist.year_in_review.voice import _extract_json_object
 
-    return _extract_json_object(_response_text(response))
+    return _extract_json_object(reply_text(response))
 
 
 def letter_voice(

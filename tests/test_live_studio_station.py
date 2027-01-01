@@ -414,6 +414,45 @@ class InsightsTests(StudioFixture):
             [("u-1", self.content[0]["id"]), ("u-2", self.content[0]["id"])],
         )
 
+    def test_evenings_count_once_however_many_programmes(self) -> None:
+        from datetime import datetime, timezone
+
+        from projectionist.live_channels.studio_insights import member_evenings
+
+        def at(day: int, hour: int) -> int:
+            return int(datetime(2026, 12, day, hour, tzinfo=timezone.utc).timestamp() * 1000)
+
+        # One long evening past midnight, the next evening, and someone else's.
+        tunes = [("u-1", at(20, 20)), ("u-1", at(20, 23)), ("u-1", at(21, 1)), ("u-1", at(21, 21)), ("u-2", at(22, 20))]
+        with self.db.connect() as conn:
+            conn.executemany(
+                "INSERT INTO live_tunes (channel_id, user_id, airing_id, at_ms) VALUES (?, ?, ?, ?)",
+                [(self.cid, user, f"a-{i}", ms) for i, (user, ms) in enumerate(tunes)],
+            )
+            name = conn.execute("SELECT name FROM live_channels WHERE id = ?", (self.cid,)).fetchone()[0]
+            self.assertEqual(member_evenings(conn, "u-1", year=2026, tz=timezone.utc), (2, name))
+            self.assertEqual(member_evenings(conn, "u-3", year=2026, tz=timezone.utc), (0, None))
+
+    def test_new_years_eve_belongs_to_the_old_year_on_the_household_clock(self) -> None:
+        from datetime import datetime, timedelta, timezone
+
+        from projectionist.live_channels.studio_insights import member_evenings
+
+        for hours in (-5, 0, 10):
+            tz = timezone(timedelta(hours=hours))
+            user = f"u{hours}"
+            eve = datetime(2026, 12, 31, 21, tzinfo=tz)
+            with self.db.connect() as conn:
+                conn.executemany(
+                    "INSERT INTO live_tunes (channel_id, user_id, airing_id, at_ms) VALUES (?, ?, ?, ?)",
+                    [
+                        (self.cid, user, f"n-{i}", int((eve + timedelta(hours=i)).timestamp() * 1000))
+                        for i in (0, 2, 4)
+                    ],
+                )
+                self.assertEqual(member_evenings(conn, user, year=2026, tz=tz)[0], 1)
+                self.assertEqual(member_evenings(conn, user, year=2027, tz=tz), (0, None))
+
     def test_who_when_and_who_stays(self) -> None:
         from projectionist.live_channels.studio_insights import channel_insights
 

@@ -376,6 +376,15 @@ class YouServerApiTests(unittest.TestCase):
         self.assertEqual(member.json()["curator_note"], "A quiet week of dramas.")
         self.assertEqual(youth.json()["curator_note"], "")
 
+    def test_raw_reply_saved_as_a_note_is_hidden_and_written_again(self) -> None:
+        from projectionist.profile_note import _existing, _store_note
+
+        raw = "{'id': 'msg_1', 'choices': [{'index': 0, 'message': {'content': 'A good"
+        _store_note(self.db, user_id="you-member-a", note=raw, generated_at=time.time())
+        member = self._client_for("you-member-a").get("/api/me/profile")
+        self.assertEqual(member.json()["curator_note"], "")
+        self.assertIsNone(_existing(self.db, "you-member-a"))
+
     def test_taste_export_is_caller_only(self) -> None:
         self.db.add_preference("explicit", "owner-only-taste", user_id="you-owner")
         self.db.add_preference("explicit", "member-only-taste", user_id="you-member-a")
