@@ -322,6 +322,8 @@ def _runtime_minutes_from_ms(duration_ms: Optional[int]) -> Optional[int]:
 
 # Facts other sources add after the media server has had its say.
 _ADDED_LATER = ("keywords", "original_language", "status", "networks", "last_air_date")
+# Of those, what Wikidata replaces as soon as it is asked. An old value may stay until then.
+_ASKED_SOON = ("keywords", "original_language")
 _SERIES_STATES = {"ended": "Ended", "continuing": "Returning Series", "upcoming": "Planned"}
 
 
@@ -411,10 +413,10 @@ def _row_from_server_item(
             for index, person in enumerate(facts.people)
         ],
     }
-    # Before a title's first read here these held TMDB's values: those are not carried on.
-    keep = stored is not None and bool(_stored_text(stored, "facts_from"))
+    # Before a title's first read here these held TMDB's values: most are not carried on.
+    known = stored is not None and bool(_stored_text(stored, "facts_from"))
     for key in _ADDED_LATER:
-        value = stored[key] if keep else None
+        value = stored[key] if known or (stored is not None and key in _ASKED_SOON) else None
         row[key] = _maybe_json_list(value) if key in ("keywords", "networks") else value or ""
     _apply_series_state(row, series)
     return row

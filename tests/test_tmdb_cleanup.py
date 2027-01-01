@@ -140,6 +140,23 @@ class TmdbCleanupTests(unittest.TestCase):
         self.assertEqual(tuple(row), ("Example Film", "", "[]"))
         self.assertEqual(self.sql("SELECT 1 FROM credits"), [])
 
+    def test_what_waits_for_wikidata_does_not_wait_for_ever(self) -> None:
+        self.sql("UPDATE library_items SET facts_from = 'plex', original_language = 'en'")
+        self.person("Director", tmdb=6, credited=True)
+        self.person("Composer", tmdb=7, credited=True)
+        self.sql("UPDATE credits SET job = 'Original Music Composer' WHERE person_id = "
+                 "(SELECT id FROM people WHERE name = 'Composer')")
+        self.switch()
+        self.clean()
+        self.assertEqual(self.counts()["titles"], 1)
+        self.assertEqual(self.sql("SELECT original_language FROM library_items")[0][0], "en")
+        kept = json.loads(self.db.get_config(tmdb_cleanup.STATE_KEY))
+        self.db.set_config(tmdb_cleanup.STATE_KEY, json.dumps({**kept, "since": OLD + 1}))
+        tmdb_cleanup.clean(self.db, self.data)
+        self.assertEqual(self.counts()["titles"], 0)
+        self.assertEqual(self.sql("SELECT original_language FROM library_items")[0][0], "")
+        self.assertEqual([r["job"] for r in self.sql("SELECT job FROM credits")], ["Director"])
+
     def test_research_notes_from_tmdb_go_and_later_ones_stay(self) -> None:
         self.sql("INSERT INTO memory_entities (id, entity_type, name, created_at, updated_at) "
                  "VALUES ('e', 'person', 'Pat', 1, 1)")
