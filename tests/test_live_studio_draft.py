@@ -137,6 +137,22 @@ class ValidateDraftTests(unittest.TestCase):
         )
         self.assertEqual(warnings, [])
 
+    def test_a_label_that_only_describes_never_changes_a_correct_id(self) -> None:
+        shows = [
+            *CATALOGUE["shows"],
+            {"id": "S3", "ref": "show-c", "title": "Comedy", "seasons": 1},
+            {"id": "S4", "ref": "show-d", "title": "", "seasons": 1},
+        ]
+        raw = {
+            "sources": [
+                {"key": "a", "use": "C1"},
+                {"key": "b", "use": "L1", "label": "Comedy"},
+                {"key": "c", "use": "S1", "label": "Show B"},
+            ]
+        }
+        draft, _ = sd.validate_draft(raw, {**CATALOGUE, "shows": shows})
+        self.assertEqual([s["ref"] for s in draft["sources"]], ["77", "list-1", "show-a"])
+
     def test_too_many_sources_are_shared_out_so_every_block_keeps_some(self) -> None:
         shows = [{"id": f"S{n}", "ref": f"show-{n}", "title": f"Show {n}", "seasons": 1} for n in range(1, 41)]
         raw = {

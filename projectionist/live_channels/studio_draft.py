@@ -308,7 +308,8 @@ def validate_draft(raw: Mapping[str, Any], catalogue: Mapping[str, Any]) -> Tupl
             by_id[str(entry["id"]).upper()] = (kind, entry)
     by_title: Dict[str, Tuple[str, Mapping[str, Any]]] = {}
     for kind, entry in by_id.values():
-        by_title.setdefault(_plain_title(entry["title"]), (kind, entry))
+        if _plain_title(entry["title"]):
+            by_title.setdefault(_plain_title(entry["title"]), (kind, entry))
     genre_lookup = {g.casefold(): g for g in catalogue.get("genres") or []}
     decades_allowed = list(catalogue.get("decades") or [])
 
@@ -326,10 +327,12 @@ def validate_draft(raw: Mapping[str, Any], catalogue: Mapping[str, Any]) -> Tupl
         parts = _use_parts(item.get("use"))
         named = [by_id[part] for part in parts if part in by_id]
         if len(parts) == 1 and named:
-            # Models mix up S19 and C19. When the label is another title's name, that title was meant.
+            # Models write C19 for a show's S19. When the label is the name of something of another
+            # kind, that was meant. A genre is a description, not a name.
             meant, actual = _plain_title(label), _plain_title(named[0][1]["title"])
-            if meant != actual and meant in by_title:
-                named = [by_title[meant]]
+            other = by_title.get(meant) if meant != actual and meant not in genre_lookup else None
+            if other and other[0] != named[0][0]:
+                named = [other]
         group: List[Dict[str, Any]] = []
         # Each goes by its real title, so the owner sees what it is; a season range is for one show.
         for kind, entry in named:
