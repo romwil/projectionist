@@ -113,7 +113,9 @@ const markdownComponents: Components = {
     </h3>
   ),
   table: ({ children }) => (
-    <div className="privacy-table-wrap">
+    // A wide table scrolls in its frame, so the keyboard has to be able to reach it (WCAG 2.1.1).
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    <div className="privacy-table-wrap" tabIndex={0} role="group" aria-label="Table">
       <table>{children}</table>
     </div>
   ),

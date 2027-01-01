@@ -75,6 +75,20 @@ describe("curatorPanel helpers", () => {
     assert.equal(fallback.placeholder, "Ask your curator…");
   });
 
+  it("names the member's curator, or the other voice a conversation is held with", () => {
+    const mine = { curatorName: "Roger", activeCuratorId: "v1" };
+    const voices = [
+      { id: "v1", is_default: true, name: "Classic" },
+      { id: "v2", is_default: false, name: "Alden" },
+    ];
+    assert.equal(curatorPanelIdentity(null, voices, "v1", mine).name, "Roger");
+    assert.equal(curatorPanelIdentity(null, voices, null, mine).name, "Roger");
+    assert.equal(curatorPanelIdentity(null, voices, "gone", mine).name, "Roger");
+    const other = curatorPanelIdentity(null, voices, "v2", mine);
+    assert.equal(other.name, "Alden");
+    assert.equal(other.placeholder, "Ask Alden…");
+  });
+
   it("picks context suggestions and prefers server follow-ups when present", () => {
     assert.deepEqual(curatorPanelSuggestions({ type: "title", id: "1" }, []), [
       "Who's in it?",

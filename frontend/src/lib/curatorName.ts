@@ -20,7 +20,7 @@ export function curatorDisplayName(persona?: JsParam | null, activeVoice?: JsPar
 
 /** The name the server gives this member's curator, else the household's. */
 export function memberCuratorName(
-  mine: { curatorName?: string } | null | undefined,
+  mine: { curatorName?: string; activeCuratorId?: string } | null | undefined,
   persona?: JsParam | null,
   voice?: JsParam | null,
 ): string {

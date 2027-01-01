@@ -391,6 +391,7 @@ test("accessibility: desktop and phone pass axe WCAG 2.1 AA in both themes", asy
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/search?q=harbor%20signal");
   await expect(page.getByTestId("search-top-match")).toBeVisible();
+  await iconsReady(page);
   const phoneAudit = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
