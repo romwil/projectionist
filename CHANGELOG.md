@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.61.0] — 2027-01-02
+
+Apps can find the household, sign in on the household page, and keep a separate door for playback. People still sign in on the web. The app door stays off until an owner turns it on.
+
+### Highlights
+
+- **Plex is a link on your account**, not a second way to sign in.
+- **You can sign in with a passkey** on the household address.
+- **A phone or computer app signs in on the household page**, then keeps its own key.
+- **Play in… can send a title to another screen**, and a browser tab can host Watch together.
+
 ### Changed
 
 - **Play in… sends a title to another screen.** Shared screens in the house and your own devices show first. An Apple TV starts at once. A Mac, iPhone, or iPad waits for Play. A send never interrupts Watch together. A browser tab can host a room it starts; closing the tab ends it.
@@ -33,6 +44,10 @@
 - **A public outbound fetch keeps the first address a name resolved to.** A later lookup that returns a different address is refused.
 
 - **Describing a Live channel in a sentence works again.** Most sentences ended in "The curator couldn't find anything in your library for that", because the curator named several shows or collections in one place and all of them were dropped. Each one is used now, still only if it is in your library. A draft can hold up to 24 sources instead of 8, and each goes by its real title.
+
+### Verification
+
+- Candidate `1.61.0-rc1` from `b264dbb5`. QA on the sidecar with lockdown and Native Play on: doctor 0 FAILs, signed-in smoke, browser smoke, start times 1.7–2.2 s, direct/remux/audio playback, resume, two studio channels, closing a tab, 203 pages, identity checks, setup link once then 410, app door not listening. 0 automatic quality drops.
 
 ## [1.60.4] — 2027-01-01
 

@@ -1,6 +1,49 @@
 {
-  "generated_at": "2027-01-01T19:59:44Z",
+  "generated_at": "2027-01-02T05:23:00Z",
   "releases": [
+    {
+      "version": "1.61.0",
+      "date": "2027-01-02",
+      "summary": "Apps can find the household, sign in on the household page, and keep a separate door for playback. People still sign in on the web. The app door stays off until an owner turns it on.",
+      "highlights": [
+        "**Plex is a link on your account**, not a second way to sign in.",
+        "**You can sign in with a passkey** on the household address.",
+        "**A phone or computer app signs in on the household page**, then keeps its own key.",
+        "**Play in… can send a title to another screen**, and a browser tab can host Watch together."
+      ],
+      "sections": [
+        {
+          "title": "Changed",
+          "bullets": [
+            "**Play in… sends a title to another screen.** Shared screens in the house and your own devices show first. An Apple TV starts at once. A Mac, iPhone, or iPad waits for Play. A send never interrupts Watch together. A browser tab can host a room it starts; closing the tab ends it.",
+            "**Plex is a link on your account, not a second sign-in.** An owner can pick the invitee’s Plex user. They join with a password or single sign-in. A Plex PIN does not open that password account. Connecting Plex later cannot replace that pick. Unlinking removes the saved token from this server.",
+            "**A device key cannot approve another device or open owner settings.** Approving stays a browser sign-in. A member sees only their own devices. Device hashes use the session secret, so changing that secret signs every device out. Native Play keeps a nonce, not the raw playlist token. A Mac can sign in as a Mac.",
+            "**A player can fetch a film, a Live channel, or weather media from a URL that carries its own token.** Opening the play still needs a signed-in member. The web player keeps the cookie playlist.",
+            "**The app door is a separate listener for native clients.** It answers only with a device key, ignores cookies, and stays off until its checks pass and the owner turns it on. Port 8789 is not mapped and is not on any tunnel.",
+            "**A signed-in app can learn home, away, and the app-door address.** A one-time setup link fills those addresses in and does not sign anyone in. Admin · System · Network shows how exposed the server is.",
+            "**The app door's unauthenticated surface is tested.** Handshake, SPA, docs, cookies, and tokenless media stay off that listener. The listener itself stays off.",
+            "**You can sign in with a passkey.** The household address is the relying party, never the request Host. Plex stays on until the owner has a passkey, or a password with a sign-in code. Recovery practice checks a code without using it up.",
+            "**A phone or computer app signs in on the household page, then redeems a one-time code.** The device key is never in the callback URL.",
+            "**On the LAN the server advertises `_projectionist._tcp`.** The advertisement has a name and a public fingerprint, and no secret. Docker bridge often cannot advertise.",
+            "**Anyone who still signs in only with Plex is asked to add a passkey or a password.** They can skip until the date the owner set."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "bullets": [
+            "**A film link only fetches playlists and segments.** A guessed token is refused. Live filler keeps the film's own token. The LAN advertisement uses the sign-in port. A Plex-only member can add a password. Saving the date for that ask keeps household sign-in as it was.",
+            "**A public outbound fetch keeps the first address a name resolved to.** A later lookup that returns a different address is refused.",
+            "**Describing a Live channel in a sentence works again.** Most sentences ended in \"The curator couldn't find anything in your library for that\", because the curator named several shows or collections in one place and all of them were dropped. Each one is used now, still only if it is in your library. A draft can hold up to 24 sources instead of 8, and each goes by its real title."
+          ]
+        },
+        {
+          "title": "Verification",
+          "bullets": [
+            "Candidate `1.61.0-rc1` from `b264dbb5`. QA on the sidecar with lockdown and Native Play on: doctor 0 FAILs, signed-in smoke, browser smoke, start times 1.7–2.2 s, direct/remux/audio playback, resume, two studio channels, closing a tab, 203 pages, identity checks, setup link once then 410, app door not listening. 0 automatic quality drops."
+          ]
+        }
+      ]
+    },
     {
       "version": "1.60.4",
       "date": "2027-01-01",
