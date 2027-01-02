@@ -1,0 +1,9 @@
+{
+  "body": {
+    "status": "declined"
+  },
+  "content_type": "application/json",
+  "method": "POST",
+  "path": "/api/devices/me/intent/decline",
+  "status": 200
+}

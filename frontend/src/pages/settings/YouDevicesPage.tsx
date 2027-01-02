@@ -5,6 +5,7 @@ import {
   linkPlexAccount,
   listLinkedAccounts,
   listMySignIns,
+  listSendTargets,
   pollPlexPinLogin,
   unlinkLinkedAccount,
   signOutEverywhere,
@@ -16,6 +17,8 @@ import SettingsPanel from "../../components/settings/SettingsPanel";
 import KitRow from "../../components/kit/KitRow";
 import { ActionError, EmptyState, PartError, Skeleton } from "../../components/states";
 import { startPlexPinPoll } from "../../lib/plexPinPoll";
+import { Link } from "react-router-dom";
+import { sendTargetRows, type SendTarget } from "../../lib/sessionRemote";
 import AppleTvPage from "./AppleTvPage";
 import RoomsPage from "./RoomsPage";
 
@@ -70,6 +73,7 @@ export default function YouDevicesPage() {
   const linksSeq = useRef(0);
   const accountSeq = useRef(0);
   const [accountBusy, setAccountBusy] = useState(false);
+  const [otherScreens, setOtherScreens] = useState<SendTarget[] | null>(null);
 
   function loadAccount() {
     const seq = ++accountSeq.current;
@@ -136,6 +140,9 @@ export default function YouDevicesPage() {
     void loadAccount();
     void loadSignIns();
     void loadLinks();
+    void listSendTargets()
+      .then((payload) => setOtherScreens(sendTargetRows(payload).filter((row) => !row.own)))
+      .catch(() => setOtherScreens([]));
     return () => {
       if (typeof linkPollStop === "function") linkPollStop();
     };
@@ -626,6 +633,34 @@ export default function YouDevicesPage() {
 
       <AppleTvPage />
       <RoomsPage />
+
+      <SettingsPanel
+        title="Other screens at home"
+        lead="Screens other people set up. You can send a title. You cannot see what they last used, and you cannot remove them."
+        testId="other-screens"
+      >
+        {otherScreens === null ? (
+          <Skeleton kind="row" count={2} testId="other-screens-loading" label="Loading other screens" />
+        ) : null}
+        {otherScreens && otherScreens.length === 0 ? (
+          <EmptyState
+            title="No other screens are signed in."
+            body="When someone else sets up a shared screen, it shows here."
+            testId="other-screens-none"
+          />
+        ) : null}
+        {(otherScreens || []).map((row) => (
+          <div key={row.id} className="other-screens-row" data-testid={`other-screen-${row.id}`}>
+            <div>
+              <strong>{row.label}</strong>
+              <p className="kit-row-desc">{row.kind === "tv" ? "Shared screen" : row.kind}</p>
+            </div>
+            <Link to="/library" data-testid={`other-screen-send-${row.id}`}>
+              Send a title
+            </Link>
+          </div>
+        ))}
+      </SettingsPanel>
 
       <SettingsPanel
         title="Sign out everywhere"
