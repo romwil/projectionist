@@ -15,6 +15,7 @@ from projectionist.library import watch_state
 from projectionist.library.db import Database
 from projectionist.library.feeds import member_plex_client
 from projectionist.library.playback import PlaybackError, reset_playback_sessions, start_playback
+from tests.playback_helpers import _ensure_playback_secret
 
 MACHINE = "machine-1"
 WS = "projectionist.library.watch_state"
@@ -24,6 +25,7 @@ class MemberServerTokenTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        _ensure_playback_secret()
         self.db = Database(Path(self.tmp.name) / "t.db")
         with self.db.connect() as conn:
             for uid, role in (("m1", "member"), ("o1", "owner")):
