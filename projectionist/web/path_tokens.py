@@ -48,6 +48,16 @@ def issue_path_token(kind: str, subject: str, *, nonce: Optional[str] = None) ->
         return derive_path_token(kind, subject, stored)
 
 
+def tokens_match(expected: str, given: str) -> bool:
+    """Compare path tokens. A non-ASCII token is a mismatch, never a server error."""
+    left = str(expected or "")
+    right = str(given or "")
+    try:
+        return hmac.compare_digest(left.encode("ascii"), right.encode("ascii"))
+    except UnicodeEncodeError:
+        return False
+
+
 def token_matches(kind: str, subject: str, token: str) -> bool:
     key = (str(kind), str(subject))
     now = time.time()
@@ -60,7 +70,7 @@ def token_matches(kind: str, subject: str, token: str) -> bool:
             _issued.pop(key, None)
             return False
         expected = derive_path_token(kind, subject, nonce)
-        if not hmac.compare_digest(expected, str(token or "")):
+        if not tokens_match(expected, token):
             return False
         _issued[key] = (nonce, now)
         return True

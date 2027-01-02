@@ -17,6 +17,11 @@ PUBLIC_BODY_CLAMP_PATHS = frozenset(
         "/api/devices/pair/issue",
         "/api/devices/pair/rotate",
         "/api/auth/device-code",
+        "/api/auth/passkey/login/begin",
+        "/api/auth/passkey/login/finish",
+        "/api/auth/native/exchange",
+        "/api/auth/native/sheet/finish",
+        "/api/devices/setup/look",
     }
 )
 PUBLIC_BODY_MAX_BYTES = 64 * 1024

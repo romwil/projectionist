@@ -132,6 +132,10 @@ class PathTokenTests(unittest.TestCase):
             self.assertIn("/t/", token_stream.text)
             self.assertNotIn("server-token", token_stream.text)
             self.assertNotIn("plex.test", token_stream.text)
+            leaked = bare.get(token_url.replace("index.m3u8", "library/sections"))
+            self.assertEqual(leaked.status_code, 404)
+            odd = bare.get(token_url.replace("/t/", "/t/töken-", 1))
+            self.assertEqual(odd.status_code, 404)
 
     def test_live_studio_token_path_is_not_a_cookie_gate(self) -> None:
         self.client.cookies.clear()
