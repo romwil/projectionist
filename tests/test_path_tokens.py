@@ -134,6 +134,8 @@ class PathTokenTests(unittest.TestCase):
             self.assertNotIn("plex.test", token_stream.text)
             leaked = bare.get(token_url.replace("index.m3u8", "library/sections"))
             self.assertEqual(leaked.status_code, 404)
+            other_media = bare.get(token_url.replace("index.m3u8", "library/metadata/1/file.mp4"))
+            self.assertEqual(other_media.status_code, 404)
             odd = bare.get(token_url.replace("/t/", "/t/töken-", 1))
             self.assertEqual(odd.status_code, 404)
 
