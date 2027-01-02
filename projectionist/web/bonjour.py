@@ -43,7 +43,7 @@ def public_fingerprint(server_id: str | None = None) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
-def advertisement_record(*, name: str = "Projectionist", port: int = 8789) -> dict[str, Any]:
+def advertisement_record(*, name: str = "Projectionist", port: int = 8788) -> dict[str, Any]:
     fingerprint = public_fingerprint()
     return {
         "name": name,
@@ -58,7 +58,7 @@ def bonjour_status() -> dict[str, Any]:
         return dict(_status)
 
 
-def start_bonjour(*, port: int = 8789) -> dict[str, Any]:
+def start_bonjour(*, port: int = 8788) -> dict[str, Any]:
     """Best-effort LAN advertisement. Failure is recorded, never fatal."""
     global _started
     record = advertisement_record(port=port)
