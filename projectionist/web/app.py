@@ -1653,12 +1653,18 @@ def ready() -> Dict[str, str]:
     if settings_problem:
         raise HTTPException(status_code=503, detail=settings_problem)
     from projectionist.dbfiles import resolve_database_path
+    from projectionist.web.jobs import job_manager_started
 
-    # Resolve the path without opening SQLite. Opening the job manager here
-    # would recreate a missing file and hide the real database.
+    # Resolve the path without opening SQLite once this process has already
+    # opened the real database. A missing file then stays missing. A fresh
+    # install has no file yet: opening the manager creates it.
     db_path = resolve_database_path(DATA_DIR)
     if not db_path.is_file():
-        raise HTTPException(status_code=503, detail="Database missing")
+        if job_manager_started():
+            raise HTTPException(status_code=503, detail="Database missing")
+        db_path = get_job_manager().db.path
+        if not db_path.is_file():
+            raise HTTPException(status_code=503, detail="Database missing")
     database_access = database_file_readiness(db_path)
     if database_access:
         raise HTTPException(status_code=503, detail=database_access)
