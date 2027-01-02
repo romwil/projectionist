@@ -60,6 +60,7 @@ Checked against the code on `main` at 1.59.0. Statuses below name the release th
 | SES-006 | Handheld captions | done | [SHARED_SESSIONS](../SHARED_SESSIONS.md#roadmap-items) |
 | SES-007 | Handoff between screens | done | [SHARED_SESSIONS](../SHARED_SESSIONS.md#roadmap-items) |
 | SES-008 | Web client as a second screen: Settings → Rooms, Play in…, the live-channel remote, and the phone Remote (1.49.0) | shipped (1.46.0) | [SHARED_SESSIONS](../SHARED_SESSIONS.md#roadmap-items) |
+| SES-010 | Send-targets, consent, rooms on Mac, iPad, and a browser tab | in progress | [SHARED_SESSIONS](../SHARED_SESSIONS.md#rooms) |
 | SES-009 | Youth join approval tightens the session ceiling | done | [SHARED_SESSIONS](../SHARED_SESSIONS.md#privacy-and-youth) |
 | TML-001 | Timeline schema + file fingerprinting | done | [TIMELINE](../TIMELINE.md#roadmap-items) |
 | TML-002 | Dialogue import from the household subtitle cache. The route works, but nothing calls it on its own yet | done | [TIMELINE](../TIMELINE.md#roadmap-items) |

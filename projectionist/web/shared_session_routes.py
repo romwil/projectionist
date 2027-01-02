@@ -269,7 +269,11 @@ def join_room(room_id: str, payload: JoinPayload, user=Depends(get_current_user_
     if session is None:
         raise HTTPException(status_code=404, detail="Nothing is open in that room.")
     user_id = str(getattr(user, "id", "") or "")
-    if bool(getattr(user, "is_youth", False)) and not _ceiling_covers(session, _youth_ceiling()):
+    if bool(getattr(user, "is_youth", False)):
+        if user_id in session.guest_ids or session.owner_id == user_id:
+            body = session.public()
+            body["status"] = "joined"
+            return body
         if user_id in session.declined_ids:
             return {"status": "declined"}
         from projectionist.youth.rating_gate import content_rating_allowed
@@ -435,21 +439,50 @@ def hand_off_session(
 
 
 def _user_from_websocket(websocket: WebSocket):
-    from projectionist.web.auth import user_from_session_token
+    from projectionist.web.auth import _user_from_device_bearer, user_from_session_token
     from projectionist.web.session_tokens import SESSION_COOKIE_NAME
 
+    header = websocket.headers.get("authorization") or ""
+    if header.lower().startswith("bearer "):
+        token = header.split(" ", 1)[1].strip()
+        user, _failure = _user_from_device_bearer(_db(), token)
+        return user
     token = websocket.cookies.get(SESSION_COOKIE_NAME) or ""
-    if not token:
-        header = websocket.headers.get("authorization") or ""
-        if header.lower().startswith("bearer "):
-            token = header.split(" ", 1)[1].strip()
     return user_from_session_token(_db(), token)
+
+
+def _websocket_same_origin(websocket: WebSocket) -> bool:
+    """A browser socket must come from this household. A device key is exempt."""
+    header = websocket.headers.get("authorization") or ""
+    if header.lower().startswith("bearer "):
+        return True
+    from projectionist.web.origin_check import _origin_of
+    from projectionist.web.session_tokens import SESSION_COOKIE_NAME
+
+    if not websocket.cookies.get(SESSION_COOKIE_NAME):
+        return False
+    presented = _origin_of(websocket.headers.get("origin") or "")
+    if not presented:
+        # A browser always sends Origin on a WebSocket. Test clients may not.
+        return True
+    host = websocket.headers.get("host") or ""
+    if not host:
+        return False
+    scheme = "https" if str(websocket.url.scheme) in {"wss", "https"} else "http"
+    allowed = {f"{scheme}://{host}", f"http://{host}", f"https://{host}"}
+    return presented in allowed
 
 
 @router.websocket("/api/sessions/{session_id}/live")
 async def session_live(websocket: WebSocket, session_id: str) -> None:
-    """Events down, commands up. The server authorizes every command."""
+    """Events down, commands up. Every joined socket hears each accepted command."""
+    from projectionist.sessions.live_hub import fanout, join_live, leave_live
+
     await websocket.accept()
+    if not _websocket_same_origin(websocket):
+        await websocket.send_json({"type": "error", "detail": _UNAVAILABLE})
+        await websocket.close(code=1008)
+        return
     user = _user_from_websocket(websocket)
     session = get_shared_session(session_id)
     if session is None and user is not None:
@@ -460,6 +493,7 @@ async def session_live(websocket: WebSocket, session_id: str) -> None:
         await websocket.send_json({"type": "error", "detail": _UNAVAILABLE})
         await websocket.close(code=1008)
         return
+    await join_live(session.id, websocket)
     await websocket.send_json(
         {
             "type": "state",
@@ -469,23 +503,37 @@ async def session_live(websocket: WebSocket, session_id: str) -> None:
             "level": session.level,
         }
     )
-    while True:
-        try:
-            payload = await websocket.receive_json()
-        except WebSocketDisconnect:
-            return
-        if not isinstance(payload, dict):
-            await websocket.send_json({"type": "error", "detail": "That command is not allowed."})
-            continue
-        try:
-            event = apply_command(session, role, payload)
-        except SharedSessionError as error:
-            await websocket.send_json({"type": "error", "detail": error.detail})
-            continue
-        await websocket.send_json(event)
-        if event.get("type") == "ended":
-            await websocket.close()
-            return
+    try:
+        while True:
+            try:
+                payload = await websocket.receive_json()
+            except WebSocketDisconnect:
+                return
+            user = _user_from_websocket(websocket)
+            session = get_shared_session(session_id) or session
+            user_id = str(getattr(user, "id", "") or "")
+            role = _role(session, user_id) if session is not None and user is not None else None
+            if session is None or role is None:
+                await websocket.send_json({"type": "error", "detail": _UNAVAILABLE})
+                await websocket.close(code=1008)
+                return
+            if not isinstance(payload, dict):
+                await websocket.send_json(
+                    {"type": "error", "detail": "That command is not allowed."}
+                )
+                continue
+            try:
+                event = apply_command(session, role, payload)
+            except SharedSessionError as error:
+                await websocket.send_json({"type": "error", "detail": error.detail})
+                continue
+            await websocket.send_json(event)
+            await fanout(session.id, event, skip=websocket)
+            if event.get("type") == "ended":
+                await websocket.close()
+                return
+    finally:
+        await leave_live(session_id, websocket)
 
 
 @router.post("/api/sessions/{session_id}/commands")

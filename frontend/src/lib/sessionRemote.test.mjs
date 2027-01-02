@@ -16,6 +16,8 @@ import {
   personInitial,
   remoteRole,
   roomRows,
+  sendTargetHint,
+  sendTargetRows,
   sessionLiveUrl,
   transportCommand,
 } from "./sessionRemote.ts";
@@ -38,6 +40,35 @@ describe("session remote", () => {
     assert.deepEqual(rows, [{ id: "room-1", name: "Living Room", kind: "tv" }]);
     assert.equal(JSON.stringify(rows).includes("Blade Runner"), false);
     assert.equal(JSON.stringify(rows).includes("secret"), false);
+  });
+
+  it("orders send targets as house screens then your devices", () => {
+    const rows = sendTargetRows({
+      targets: [
+        {
+          id: "phone-1",
+          label: "Pocket",
+          kind: "iphone",
+          own: true,
+          group: "yours",
+          starts_now: false,
+        },
+        {
+          id: "tv-1",
+          label: "Living Room",
+          kind: "tv",
+          own: false,
+          group: "house",
+          starts_now: true,
+        },
+      ],
+    });
+    assert.deepEqual(
+      rows.map((row) => row.id),
+      ["tv-1", "phone-1"],
+    );
+    assert.equal(sendTargetHint(rows[0]), "Starts now");
+    assert.equal(sendTargetHint(rows[1]), "Press Play there");
   });
 
   it("hides the film until a join is accepted", () => {

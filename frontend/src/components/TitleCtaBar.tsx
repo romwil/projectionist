@@ -82,6 +82,7 @@ type TitleCtaBarProps = {
   resumeLabel?: string;
   startOverTo?: To | null;
   ratingKey?: string;
+  mediaType?: string;
   playTestId?: string;
   onPlayClick?: React.MouseEventHandler<HTMLAnchorElement>;
   /** Dismiss an in-place title sheet when Chat navigates underneath it. */
@@ -118,6 +119,7 @@ export default function TitleCtaBar({
   resumeLabel = "",
   startOverTo = null,
   ratingKey = "",
+  mediaType = "movie",
   playTestId = "title-detail-play",
   onPlayClick,
   onChatClick,
@@ -294,7 +296,7 @@ export default function TitleCtaBar({
               />
             </div>
           ) : null}
-          {playTo && ratingKey ? <PlayInMenu ratingKey={ratingKey} /> : null}
+          {playTo && ratingKey ? <PlayInMenu ratingKey={ratingKey} mediaType={mediaType} /> : null}
           {!playTo && addPrimary ? (
             <button
               type="button"

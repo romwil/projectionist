@@ -31,6 +31,8 @@ def client_capabilities(settings: Any = None) -> dict[str, int]:
         "linked_accounts": 1,
         "device_code": 1,  # 11h browser sign-in with a short code and /link approval
         "throw": 1,
+        "send_targets": 1,  # Play in… list: shared screens, own devices, opted-in personal
+        "browser_tab_host": 1,  # a signed-in tab can host Watch together
         "playback_engine": 1,  # ENG-003 session API, VOD fMP4 remux
         "preroll_warm_start": 1,  # ENG-015 prepare the film while a preroll plays
         "warmup_screen": 1,  # EXP-018 lines file and session step names

@@ -392,6 +392,7 @@ export default function TitleDetailContent({
             resumeLabel={playTo && resume ? formatResumeButtonLabel(resume, String(detail.media_type || "movie")) : ""}
             startOverTo={startOverTo}
             ratingKey={playTo ? playKey : ""}
+            mediaType={String(detail.media_type || "movie")}
             onPlayClick={() => overlay?.closeTitleDetail?.()}
             onChatClick={() => overlay?.closeTitleDetail?.()}
             addPrimary={
