@@ -5,11 +5,14 @@ import {
   formatApiError,
   getAuthMe,
   getFeatures,
+  beginPasskeyLogin,
+  finishPasskeyLogin,
   loginWithLocal,
   pollPlexPinLogin,
   startOidcLogin,
   startPlexPinLogin,
 } from "../api/client";
+import { credentialToJson, passkeysSupported, requestKeyFromServer } from "../lib/passkeys";
 import BrandLamp from "../components/BrandLamp";
 import AuthHostStrip from "../components/auth/AuthHostStrip";
 import ProjectorIllustration from "../components/brand/ProjectorIllustration";
@@ -21,9 +24,9 @@ import {
   loginDoorDecision,
   parseInviteInput,
   resolveSafeNextPath,
-  resolveSignInMethods,
   shouldExpandLocalForm,
   signInSubtitle,
+  visibleSignInMethods,
 } from "../lib/loginScreen";
 import { startPlexPinPoll } from "../lib/plexPinPoll";
 import { getOwnerCodeStep, ownerCodeStepFrom, type OwnerCodeStep } from "../api/ownerCode";
@@ -229,9 +232,29 @@ export default function LoginPage() {
   }
 
   async function handlePasskeySignIn() {
-    setError(
-      "Passkey sign-in isn't available in this browser yet. Choose another sign-in option below.",
-    );
+    if (!passkeysSupported()) {
+      setError("This browser can't use a passkey. Choose another way to sign in.");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const began = await beginPasskeyLogin();
+      const assertion = (await navigator.credentials.get({
+        publicKey: requestKeyFromServer(began.publicKey),
+      })) as PublicKeyCredential | null;
+      if (!assertion) {
+        setError("That didn't finish. Try again.");
+        return;
+      }
+      await finishPasskeyLogin(String(began.challenge_id), credentialToJson(assertion));
+      const to = await postLoginDestination();
+      navigate(to, { replace: true });
+    } catch (signInError: unknown) {
+      setError(formatApiError(signInError) || "That passkey didn't match. Try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handlePlexSignIn() {
@@ -341,14 +364,15 @@ export default function LoginPage() {
     );
   }
 
-  const methods = resolveSignInMethods(features?.auth_methods);
+  const hostname = typeof window !== "undefined" ? window.location.hostname : "";
+  const methods = visibleSignInMethods(features?.auth_methods, hostname);
   const featuresLoading = features == null && !error;
   const passkeyEnabled = methods.includes("passkey");
   const plexEnabled = methods.includes("plex");
   const oidcEnabled = methods.includes("oidc");
   const localEnabled = methods.includes("local");
   const primaryMethod = methods[0] || "";
-  const localOnly = shouldExpandLocalForm(features?.auth_methods);
+  const localOnly = shouldExpandLocalForm(features?.auth_methods, hostname);
   const localFormVisible = localEnabled && (localOnly || showLocal);
   const oidcProviderName =
     features?.oidc_provider_name || features?.auth?.oidc_provider_name || "SSO";
@@ -362,11 +386,17 @@ export default function LoginPage() {
     features != null && features?.features?.access_requests_enabled !== false;
   const subtitle = featuresLoading
     ? "Loading sign-in options…"
-    : signInSubtitle(features?.auth_methods);
+    : signInSubtitle(features?.auth_methods, hostname);
   const hostLabel = typeof window !== "undefined" ? window.location.host : "";
+  const setupHash = typeof window !== "undefined" && window.location.hash.startsWith("#setup=");
 
   return (
     <div className="au" data-testid="login-page">
+      {setupHash ? (
+        <p className="au-s" data-testid="setup-link-note">
+          Open this link in the Projectionist app. It only tells the app where your household is.
+        </p>
+      ) : null}
       <aside className="au-l" aria-label="Projectionist" data-testid="auth-signin-brand">
         <div className={`au-art${error ? " au-art--error" : ""}`}>
           <ProjectorIllustration width={440} auth />

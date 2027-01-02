@@ -124,10 +124,10 @@ Checked against the code on `main` at 1.59.0. Statuses below name the release th
 | SEC-028 | Remove the Plex-token sign-in. Pull request 345, in 1.59.6 | done | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-029 | Linked accounts on the person, and the move off the Plex columns | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-030 | Pick a media-server user on the invite, then three onboarding steps | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-031 | Built-in passkeys, in an isolated module. No companion container. TOTP and recovery codes already shipped with SEC-019 | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-032 | Plex sign-in is an owner option, off by default | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-033 | Ask existing members to add a passkey or a password | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-034 | The login page and anonymous features list only the enabled methods | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-031 | Built-in passkeys, in an isolated module. No companion container. TOTP and recovery codes already shipped with SEC-019 | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-032 | Plex sign-in stays on until the owner turns it off. The two-doors plan does not default it off | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-033 | Ask existing members to add a passkey or a password. Plex stays locked until the owner's own account has another method | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-034 | The login page and anonymous features list only the enabled methods | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-035 | Harden the container and maintain the Unraid template. No Docker socket, with a CI check, shipped in 1.46.4. Dropped privileges and a read-only system ship in 1.59.6. Library folders stay read-write for copies and Investigate. Access stays on | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-036 | Two doors: an app door for bearer clients, plus QR and Bonjour. Listener stays off until SEC-041. Path tokens on the user door first | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-037 | CI security scanners, failing on high or critical fixable issues. `npm audit` covers production dependencies only | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
@@ -135,7 +135,7 @@ Checked against the code on `main` at 1.59.0. Statuses below name the release th
 | SEC-039 | Checklist cases for metadata, tokens, proxy trust, and SSRF. A DNS answer that changes at connect time is still an open limit | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-040 | Attacker-box skeleton and rules of engagement. It does not run yet | shipped (1.46.4) | [SECURITY](../SECURITY.md#roadmap-items) |
 | SEC-041 | App-door cases, once that door exists | done | [SECURITY](../SECURITY.md#roadmap-items) |
-| SEC-042 | Passkey ceremony tests, after built-in passkeys have merged | accepted | [SECURITY](../SECURITY.md#roadmap-items) |
+| SEC-042 | Passkey ceremony tests, after built-in passkeys have merged | in progress | [SECURITY](../SECURITY.md#roadmap-items) |
 | PRD-026 | First-run setup and the install paths. The wizard screens shipped in 1.49.0. The install guide, path map, and remote-access choice are ahead | in progress | [PRODUCT](../PRODUCT.md#community-launch) |
 | PRD-027 | Doctor, the owner console, and a member diagnostic report | accepted | [PRODUCT](../PRODUCT.md#community-launch) |
 | PRD-028 | Guided remote access, a confirm-first Cloudflare assistant, and a test from outside | accepted | [PRODUCT](../PRODUCT.md#community-launch) |

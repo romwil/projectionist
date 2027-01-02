@@ -339,6 +339,37 @@ def _notification_kinds(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -
         _widen_notification_kind(conn, kind)
 
 
+def _passkeys(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Passkeys belong to the person. The private key never leaves the device (SEC-031)."""
+    del db
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS passkeys (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            credential_id BLOB NOT NULL UNIQUE,
+            public_key BLOB NOT NULL,
+            sign_count INTEGER NOT NULL DEFAULT 0,
+            rp_id TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            last_used_at REAL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id)")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS recovery_practice (
+            user_id TEXT PRIMARY KEY,
+            last_practised_at REAL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+        """
+    )
+
+
 def _linked_accounts(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     """Plex and Seerr live on the person as linked accounts, not as a second identity (SEC-029)."""
     del db
@@ -1867,6 +1898,7 @@ def _build_migrations() -> List[Migration]:
         (115, "credential_hardening", _credential_hardening),
         (116, "linked_accounts", _linked_accounts),
         (117, "screens_and_rooms", _screens_and_rooms),
+        (118, "passkeys", _passkeys),
     ]
 
 

@@ -29,6 +29,7 @@ def client_capabilities(settings: Any = None) -> dict[str, int]:
     capabilities = {
         "device_pairing": 1,
         "linked_accounts": 1,
+        "passkeys": 1,
         "device_code": 1,  # 11h browser sign-in with a short code and /link approval
         "throw": 1,
         "send_targets": 1,  # Play in… list: shared screens, own devices, opted-in personal

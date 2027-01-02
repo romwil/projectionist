@@ -312,6 +312,8 @@ Account removal runs as one database transaction, so a failure part-way leaves t
 | Actions you started that were never confirmed | Yes | Yes | Deleted | `pending_actions` |
 | One-shot sends waiting on your paired devices | Yes | Yes | Deleted | `device_throw_intents` |
 | Device and browser sign-in codes waiting to be claimed | Yes | Yes | Deleted | `device_pair_pending` |
+| Passkeys on your account | Yes | Yes | Deleted | `passkeys` |
+| When you last practised a recovery code | No | Yes | Deleted | `recovery_practice` |
 | Plex and Seerr linked to your account, not used to sign in | Yes | Yes | Deleted | `linked_accounts` |
 | Browser tabs you opened as a Watch together screen | Yes | Yes | Deleted | `browser_tab_screens` |
 | Paired Apple TV companions | Yes | Yes | Deleted | `paired_devices` |

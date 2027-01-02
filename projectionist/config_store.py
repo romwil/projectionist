@@ -537,6 +537,7 @@ class AuthSettings:
     plex_login_enabled: bool = True
     oidc_enabled: bool = False
     local_login_enabled: bool = False
+    passkeys_enabled: bool = True
     # When true, every local password also needs a sign-in code. Owners always do.
     require_totp: bool = False
     # When an owner's code is asked for after Plex or SSO and to approve a device:

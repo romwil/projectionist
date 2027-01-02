@@ -809,6 +809,51 @@ export async function loginWithLocal(
   });
 }
 
+export async function beginPasskeyLogin() {
+  return api("/auth/passkey/login/begin", { method: "POST", body: JSON.stringify({}) });
+}
+
+export async function finishPasskeyLogin(challengeId: string, credential: Record<string, unknown>) {
+  return api("/auth/passkey/login/finish", {
+    method: "POST",
+    body: JSON.stringify({ challenge_id: challengeId, credential }),
+  });
+}
+
+export async function beginPasskeyRegister() {
+  return api("/me/passkeys/begin", { method: "POST", body: JSON.stringify({}) });
+}
+
+export async function finishPasskeyRegister(
+  challengeId: string,
+  credential: Record<string, unknown>,
+  name: string,
+) {
+  return api("/me/passkeys/finish", {
+    method: "POST",
+    body: JSON.stringify({ challenge_id: challengeId, credential, name }),
+  });
+}
+
+export async function listMyPasskeys() {
+  return api("/me/passkeys");
+}
+
+export async function deleteMyPasskey(passkeyId: string) {
+  return api(`/me/passkeys/${encodeURIComponent(passkeyId)}`, { method: "DELETE" });
+}
+
+export async function getSignInMethods() {
+  return api("/admin/sign-in/methods");
+}
+
+export async function checkRecoveryCode(code: string) {
+  return api("/admin/sign-in/recovery/check", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
+
 export async function startOidcLogin({
   inviteToken,
   preferredName,

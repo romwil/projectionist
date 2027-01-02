@@ -39,6 +39,7 @@ from ._shared import (
 from ._schema import SchemaMigrationsMixin
 from ._users import UsersAuthMixin
 from ._linked_accounts import LinkedAccountsMixin
+from ._passkeys import PasskeysMixin
 from ._library_items import LibraryItemsMixin
 from ._enrichment import EnrichmentMixin
 from ._library_query import LibraryQueryMixin
@@ -70,6 +71,7 @@ class Database(
     SchemaMigrationsMixin,
     UsersAuthMixin,
     LinkedAccountsMixin,
+    PasskeysMixin,
     LibraryItemsMixin,
     EnrichmentMixin,
     LibraryQueryMixin,

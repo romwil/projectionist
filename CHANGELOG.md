@@ -18,6 +18,8 @@
 
 - **The app door's unauthenticated surface is tested.** Handshake, SPA, docs, cookies, and tokenless media stay off that listener. The listener itself stays off.
 
+- **You can sign in with a passkey.** The household address is the relying party, never the request Host. Plex stays on until the owner has a passkey, or a password with a sign-in code. Recovery practice checks a code without using it up.
+
 ### Fixed
 
 - **Describing a Live channel in a sentence works again.** Most sentences ended in "The curator couldn't find anything in your library for that", because the curator named several shows or collections in one place and all of them were dropped. Each one is used now, still only if it is in your library. A draft can hold up to 24 sources instead of 8, and each goes by its real title.

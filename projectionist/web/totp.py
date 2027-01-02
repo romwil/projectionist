@@ -109,6 +109,18 @@ def new_recovery_codes() -> tuple[List[str], str]:
     return codes, json.dumps([hash_recovery(code) for code in codes])
 
 
+def recovery_code_matches(raw_json: str, code: str) -> bool:
+    """True when ``code`` matches a stored recovery hash. Does not consume it."""
+    try:
+        parsed = json.loads(raw_json or "[]")
+    except ValueError:
+        return False
+    if not isinstance(parsed, list):
+        return False
+    digest = hash_recovery(code)
+    return any(hmac.compare_digest(str(item), digest) for item in parsed)
+
+
 def take_recovery_code(raw_json: str, code: str) -> Optional[str]:
     """Return the remaining hash list when ``code`` matches one entry. None otherwise."""
     try:

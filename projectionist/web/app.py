@@ -207,6 +207,7 @@ from projectionist.web import runtime_metrics
 from projectionist.web.setup_routes import register_setup_routes
 from projectionist.web.whisper_routes import register_whisper_routes
 from projectionist.web.device_routes import register_device_routes
+from projectionist.web.passkey_routes import register_passkey_routes
 from projectionist.web.screen_routes import register_screen_routes
 from projectionist.web.me_routes import register_me_routes
 from projectionist.web.library_routes import register_library_routes
@@ -864,6 +865,7 @@ class AuthSettingsPayload(BaseModel):
     plex_login_enabled: bool = True
     oidc_enabled: bool = False
     local_login_enabled: bool = False
+    passkeys_enabled: bool = True
     require_totp: bool = False
     oidc_issuer_url: str = ""
     oidc_client_id: str = ""
@@ -1488,7 +1490,7 @@ def _features_payload(
 
     setup_state = resolve_setup_state(_db(), request)
     if not authenticated:
-        methods = available_auth_methods(settings)
+        methods = available_auth_methods(settings, request)
         public: Dict[str, Any] = {
             "features": {
                 "multi_user_enabled": settings.features.multi_user_enabled,
@@ -1497,7 +1499,7 @@ def _features_payload(
                 ),
             },
             "auth_methods": methods,
-            "sign_in": sign_in_public(settings),
+            "sign_in": sign_in_public(settings, request),
             "setup_state": setup_state,
             "authenticated": False,
             "user": None,
@@ -1565,8 +1567,8 @@ def _features_payload(
             "local_login_enabled": settings.auth.local_login_enabled,
             "oidc_provider_name": settings.auth.oidc_provider_name or "SSO",
         },
-        "auth_methods": available_auth_methods(settings),
-        "sign_in": sign_in_public(settings),
+        "auth_methods": available_auth_methods(settings, request),
+        "sign_in": sign_in_public(settings, request),
         "seerr": {
             "link_on_login": settings.seerr.link_on_login,
             "require_linked_user_for_requests": settings.seerr.require_linked_user_for_requests,
@@ -1650,7 +1652,19 @@ def ready() -> Dict[str, str]:
     settings_problem = settings_file_readiness(DATA_DIR)
     if settings_problem:
         raise HTTPException(status_code=503, detail=settings_problem)
-    db_path = _db().path
+    from projectionist.dbfiles import resolve_database_path
+    from projectionist.web.jobs import job_manager_started
+
+    # Resolve the path without opening SQLite once this process has already
+    # opened the real database. A missing file then stays missing. A fresh
+    # install has no file yet: opening the manager creates it.
+    db_path = resolve_database_path(DATA_DIR)
+    if not db_path.is_file():
+        if job_manager_started():
+            raise HTTPException(status_code=503, detail="Database missing")
+        db_path = get_job_manager().db.path
+        if not db_path.is_file():
+            raise HTTPException(status_code=503, detail="Database missing")
     database_access = database_file_readiness(db_path)
     if database_access:
         raise HTTPException(status_code=503, detail=database_access)
@@ -1736,6 +1750,7 @@ register_investigate_routes(app)
 register_rematch_routes(app)
 register_whisper_routes(app)
 register_device_routes(app)
+register_passkey_routes(app)
 register_screen_routes(app)
 register_me_routes(app)
 register_room_routes(app)

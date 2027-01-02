@@ -86,6 +86,23 @@ test.describe("Sign in screen (11h)", () => {
     await expect(page.getByTestId("local-password")).toBeVisible();
   });
 
+  test("hides passkey on an IP address and makes the next method primary", async ({
+    page,
+  }) => {
+    await mockFeatures(page, {
+      multi_user_enabled: true,
+      local_login_enabled: true,
+      auth_methods: ["passkey", "plex", "local"],
+    });
+
+    await page.goto("/login");
+    await expect(page.getByTestId("sign-in-with-passkey")).toHaveCount(0);
+    const plexBtn = page.getByTestId("sign-in-with-plex");
+    await expect(plexBtn).toBeVisible();
+    await expect(plexBtn).toHaveClass(/au-btn--primary/);
+    await expect(plexBtn).toBeFocused();
+  });
+
   test("renders full board stack when passkey, Plex, SSO, local, and device code are advertised", async ({
     page,
   }) => {
@@ -98,7 +115,8 @@ test.describe("Sign in screen (11h)", () => {
       capabilities: { device_code: 1 },
     });
 
-    await page.goto("/login");
+    const port = process.env.E2E_PORT || "8799";
+    await page.goto(`http://localhost:${port}/login`);
     await expect(page.getByTestId("sign-in-with-passkey")).toBeVisible();
     await expect(page.getByTestId("sign-in-with-passkey")).toHaveClass(/au-btn--primary/);
     await expect(page.getByTestId("sign-in-with-passkey")).toBeFocused();
