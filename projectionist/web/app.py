@@ -1499,7 +1499,7 @@ def _features_payload(
                 ),
             },
             "auth_methods": methods,
-            "sign_in": sign_in_public(settings),
+            "sign_in": sign_in_public(settings, request),
             "setup_state": setup_state,
             "authenticated": False,
             "user": None,
@@ -1568,7 +1568,7 @@ def _features_payload(
             "oidc_provider_name": settings.auth.oidc_provider_name or "SSO",
         },
         "auth_methods": available_auth_methods(settings, request),
-        "sign_in": sign_in_public(settings),
+        "sign_in": sign_in_public(settings, request),
         "seerr": {
             "link_on_login": settings.seerr.link_on_login,
             "require_linked_user_for_requests": settings.seerr.require_linked_user_for_requests,
@@ -1666,7 +1666,8 @@ def ready() -> Dict[str, str]:
 def get_features(request: Request) -> Dict[str, Any]:
     settings = _settings()
     db = _db()
-    if settings.features.multi_user_enabled:
+    app_door = bool(getattr(request.state, "app_door", False))
+    if settings.features.multi_user_enabled or app_door:
         user = try_get_current_user(request, db)
         if user is None:
             return _features_payload(None, authenticated=False, request=request)

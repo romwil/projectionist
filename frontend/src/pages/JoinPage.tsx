@@ -32,7 +32,7 @@ import {
   resolveInitialCuratorId,
 } from "../lib/joinPage";
 import { resolveAuthMethods } from "../lib/loginScreen";
-import { readNativeSheet } from "../lib/nativeSheet";
+import { nativeSheetSearch, readNativeSheet } from "../lib/nativeSheet";
 import { startPlexPinPoll } from "../lib/plexPinPoll";
 import { applyUiTheme, loadStoredUiTheme } from "../lib/uiPrefs";
 
@@ -862,7 +862,15 @@ export default function JoinPage() {
           )}
 
           <footer className="au-foot">
-            <Link to="/login">Sign in</Link>
+            <Link
+              to={
+                readNativeSheet(window.location.search)
+                  ? `/login?${nativeSheetSearch(readNativeSheet(window.location.search)!)}`
+                  : "/login"
+              }
+            >
+              Sign in
+            </Link>
             <span aria-hidden="true">·</span>
             <Link to="/privacy">Privacy</Link>
             <span aria-hidden="true">·</span>

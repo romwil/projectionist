@@ -284,22 +284,12 @@ def register_setup_routes(app):
         # Live Antenna's switch is owned by Admin → Live; a save that leaves it out keeps it.
         _features_sent = getattr(getattr(payload, "features", None), "model_fields_set", set()) or set()
         if isinstance(merged.get("features"), dict):
-            for _flag in (
-                "multi_user_enabled",
-                "seerr_enabled",
-                "plex_collections_enabled",
-                "invite_only",
-                "open_auto_provision",
-                "live_channels_enabled",
-                "live_ota_enabled",
-                "live_studio",
-                "native_play",
-                "trust_proxy_headers",
-                "access_requests_enabled",
-                "app_door_enabled",
-            ):
-                if _flag not in _features_sent:
-                    merged["features"][_flag] = bool(getattr(existing.features, _flag, False))
+            from dataclasses import fields as _feature_fields
+            from projectionist.config_store import FeatureFlags
+
+            for _flag in _feature_fields(FeatureFlags):
+                if _flag.name not in _features_sent:
+                    merged["features"][_flag.name] = getattr(existing.features, _flag.name)
         settings = _normalize_mcp_image_sizes(
             normalize_path_settings(normalize_settings_llm(Settings.from_mapping(merged)))
         )
@@ -331,6 +321,19 @@ def register_setup_routes(app):
                     detail=(
                         "To turn this off, first add a passkey, or a password with a "
                         "sign-in code, to your own account."
+                    ),
+                )
+        if existing.auth.passkeys_enabled and not settings.auth.passkeys_enabled:
+            owner_row = _db().get_user(user.id)
+            has_password = bool(owner_row and str(owner_row["password_hash"] or ""))
+            has_totp = bool(owner_row and int(owner_row["totp_confirmed"] or 0))
+            plex_still_on = bool(settings.auth.plex_login_enabled)
+            if not plex_still_on and not (has_password and has_totp):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Keep passkeys on, or add a password with a sign-in code, "
+                        "so you can still get in."
                     ),
                 )
         if settings.features.multi_user_enabled and not has_usable_session_secret(DATA_DIR):

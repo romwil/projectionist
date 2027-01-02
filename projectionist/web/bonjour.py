@@ -178,7 +178,7 @@ def _hostname() -> str:
     return cleaned[:63] or "projectionist"
 
 
-def _open_socket() -> socket.socket:
+def _open_socket(address: str = "") -> socket.socket:
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     if hasattr(socket, "SO_REUSEPORT"):
@@ -187,8 +187,11 @@ def _open_socket() -> socket.socket:
         except OSError:
             pass
     sock.bind(("", MDNS_PORT))
-    membership = struct.pack("=4s4s", socket.inet_aton(MDNS_GROUP), socket.inet_aton("0.0.0.0"))
+    iface = address if address and not address.startswith("127.") else "0.0.0.0"
+    membership = struct.pack("=4s4s", socket.inet_aton(MDNS_GROUP), socket.inet_aton(iface))
     sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, membership)
+    if iface != "0.0.0.0":
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(iface))
     sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
     sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 1)
     sock.settimeout(1.0)
@@ -276,8 +279,15 @@ def start_bonjour(*, port: int = 8788, bind_host: str = "") -> dict[str, Any]:
         "Docker bridge often cannot advertise _projectionist._tcp. "
         "Use a network mode that can advertise, or type the address."
     )
+    address = _local_ipv4(bind_host)
+    if not address:
+        advertising = False
+        reason = "Bonjour has no LAN address to advertise."
+        with _lock:
+            _status.update({"advertising": advertising, "reason": reason, "record": record})
+        return dict(_status)
     try:
-        sock = _open_socket()
+        sock = _open_socket(address)
         _sock = sock
         _stop.clear()
         _thread = threading.Thread(

@@ -928,7 +928,7 @@ def preserve_require_totp(
         ):
             if name not in fields_set:
                 auth[name] = getattr(existing_auth, name)
-        if "oidc_client_secret" not in fields_set:
+        if "oidc_client_secret" not in fields_set or not str(auth.get("oidc_client_secret") or "").strip():
             auth["oidc_client_secret"] = getattr(existing_auth, "oidc_client_secret", "")
     merged["auth"] = auth
 
