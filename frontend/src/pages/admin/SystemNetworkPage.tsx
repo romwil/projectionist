@@ -56,6 +56,15 @@ export default function SystemNetworkPage() {
     };
   }, []);
 
+  async function refreshExposure() {
+    try {
+      const body = await getNetworkExposure();
+      setExposure(body as Record<string, any>);
+    } catch {
+      setExposure(null);
+    }
+  }
+
   async function saveLiveOta(patch: Record<string, unknown>, message: string) {
     try {
       const saved = (await patchAntennaSettings(patch)) as {
@@ -183,6 +192,7 @@ export default function SystemNetworkPage() {
                 try {
                   const saved = await putPublicBaseUrl(awayAddress.trim());
                   setAwayAddress(String(saved?.public_base_url || ""));
+                  await refreshExposure();
                   setStatus({ type: "ok", message: "Saved the away address." });
                 } catch (error) {
                   setStatus({
@@ -201,7 +211,12 @@ export default function SystemNetworkPage() {
           </div>
         </div>
 
-        <ProxyInFront onStatus={setStatus} />
+        <ProxyInFront
+          onStatus={(next) => {
+            setStatus(next);
+            if (next?.type === "ok") void refreshExposure();
+          }}
+        />
 
         <div className="olp-row" data-testid="system-network-lan-cidrs">
           <div className="olp-row-copy">
