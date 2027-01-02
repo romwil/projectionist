@@ -116,6 +116,15 @@ class ConnectionPoolTests(unittest.TestCase):
         with patch.object(self.db, "run_write", side_effect=AssertionError("queued a write")):
             self.assertGreater(len(self.db.list_holiday_observances()), 0)
 
+    def test_a_missing_database_is_not_recreated_on_reconnect(self) -> None:
+        moved = self.path.with_name(self.path.name + ".moved")
+        self.path.rename(moved)
+        with self.assertRaises(FileNotFoundError):
+            with self.db.connect() as conn:
+                conn.execute("SELECT 1")
+        self.assertFalse(self.path.exists())
+        self.assertTrue(moved.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

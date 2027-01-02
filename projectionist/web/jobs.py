@@ -558,6 +558,12 @@ def get_sync_scheduler() -> SyncScheduler:
         return _scheduler
 
 
+def job_manager_started() -> bool:
+    """True when this process already opened the household database."""
+    with _lock:
+        return _manager is not None
+
+
 def get_job_manager() -> JobManager:
     global _manager
     with _lock:

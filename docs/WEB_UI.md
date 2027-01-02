@@ -57,7 +57,8 @@ Opening `/` sends you to your default page — **Explore** (`/explore`) by defau
 | `/library` | **Library** | Five-tab hub: **Browse** (default), **My list** (`?tab=watchlist`), **Shelves** (`?tab=shelves`), **Collections** (`?tab=collections`, including published Courses), and **Saved** (`?tab=saved`, saved curator replies). Legacy `/watchlist`, `/lists`, `/collections`, and `/explore/browse` redirect here |
 | `/search` | **Search** | Fast library search across titles, people, and plots (plus optional search beyond the collection / Seerr request hand-off); press `/` from outside inputs to jump here |
 | `/chat` | **Ask the curator** | Full-page curator conversation workspace with threads, persona selector, slash commands, inline title cards, rating cards, and confirm-gated *arr proposals |
-| `/title/:mediaType/:itemId` | **Title detail** | Full-bleed art hero, **Play**, **Play in…** (throw to a room), trailer modal, Plot knowledge panel, personal review, More Like This, and season/episode list |
+| `/title/:mediaType/:itemId` | **Title detail** | Full-bleed art hero, **Play**, **Play in…** (send to a screen), **Watch together here**, trailer modal, Plot knowledge panel, personal review, More Like This, and season/episode list |
+| `/watch-together/:sessionId` | **Watch together host** | This browser tab is the screen: the film, join code, who is here, and queued sends. Closing the tab ends the room |
 | `/title/episode/:ratingKey` | **Episode detail** | Episode synopsis, air date, play/resume, mark watched, and series context |
 | `/person/:tmdbPersonId` | **Person** | Filmography in your library and credits |
 | `/watch/:ratingKey` | **Watch** | In-app theater player (Native Play or Plex HLS proxy), warm-up screen, audio/subtitle/quality pickers, skip intro/credits, PiP, and pop-out (`/watch/:ratingKey/popout`) |
@@ -71,7 +72,7 @@ Organized into four groups:
 
 | Group | Pages |
 |-------|-------|
-| **You** | **Profile** (`/settings/profile`: picture, name, this year, lately, badges), **Watching** (`/settings/watching`), **Your curator** (`/settings/curator`), **Letters & alerts** (`/settings/letters`), **Sign-in & devices** (`/settings/devices`: how you sign in, browsers, Apple TVs by library search, rooms, sign out everywhere), **Privacy & data** (`/settings/privacy`). Old `/settings/playback`, `/settings/notifications`, `/settings/taste`, `/settings/voice`, `/settings/apple-tv`, and `/settings/rooms` redirect. Watchlist and Lists settings live on Library. Room approvals live on the bell. |
+| **You** | **Profile** (`/settings/profile`: picture, name, this year, lately, badges), **Watching** (`/settings/watching`), **Your curator** (`/settings/curator`), **Letters & alerts** (`/settings/letters`), **Sign-in & devices** (`/settings/devices`: how you sign in, browsers, Apple TVs by library search, rooms, other screens at home, sign out everywhere), **Privacy & data** (`/settings/privacy`). Old `/settings/playback`, `/settings/notifications`, `/settings/taste`, `/settings/voice`, `/settings/apple-tv`, and `/settings/rooms` redirect. Watchlist and Lists settings live on Library. Room approvals live on the bell. |
 
 ### Admin (`/admin/*`, owners only)
 

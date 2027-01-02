@@ -436,9 +436,10 @@ STORES: Tuple[PersonalStore, ...] = (
     ),
     PersonalStore(
         table="device_throw_intents",
-        label="One-shot Send to Apple TV intents for your paired devices",
+        label="One-shot sends waiting on your paired devices",
         match="device_id IN (SELECT id FROM paired_devices WHERE user_id = ?)",
         erase="activity",
+        covers_cols=("sender_id",),
     ),
     PersonalStore(
         table="device_pair_pending",
@@ -486,13 +487,22 @@ STORES: Tuple[PersonalStore, ...] = (
         covers_cols=("provider", "server_user_id", "account_id"),
     ),
     PersonalStore(
+        table="browser_tab_screens",
+        label="Browser tabs you opened as a Watch together screen",
+        match=_direct("user_id"),
+        subject_cols=("user_id",),
+        erase="activity",
+        covers_cols=("label", "session_jti"),
+        secret_cols=("session_jti",),
+    ),
+    PersonalStore(
         table="paired_devices",
         label="Paired Apple TV companions",
         match=_direct("user_id"),
         subject_cols=("user_id",),
         erase="activity",
         secret_cols=("credential_hash",),
-        covers_cols=("label", "kind"),
+        covers_cols=("label", "kind", "receive_sends", "shared_screen"),
     ),
     PersonalStore(
         table="sign_in_clients",

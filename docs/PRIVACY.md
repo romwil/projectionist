@@ -310,12 +310,13 @@ Account removal runs as one database transaction, so a failure part-way leaves t
 | Ratings and written reviews | Yes | Yes | Deleted | `user_title_reviews` |
 | Pending rating prompts | Yes | Yes | Deleted | `rating_prompt_queue` |
 | Actions you started that were never confirmed | Yes | Yes | Deleted | `pending_actions` |
-| One-shot Send to Apple TV intents for your paired devices | Yes | Yes | Deleted | `device_throw_intents` |
+| One-shot sends waiting on your paired devices | Yes | Yes | Deleted | `device_throw_intents` |
 | Device and browser sign-in codes waiting to be claimed | Yes | Yes | Deleted | `device_pair_pending` |
 | Passkeys on your account | Yes | Yes | Deleted | `passkeys` |
 | When you last practised a recovery code | No | Yes | Deleted | `recovery_practice` |
 | Whether you skipped adding another way to sign in | No | Yes | Deleted | `method_reminder_skip` |
 | Plex and Seerr linked to your account, not used to sign in | Yes | Yes | Deleted | `linked_accounts` |
+| Browser tabs you opened as a Watch together screen | Yes | Yes | Deleted | `browser_tab_screens` |
 | Paired Apple TV companions | Yes | Yes | Deleted | `paired_devices` |
 | Browsers that have signed in to your account | Yes | Yes | Deleted | `sign_in_clients` |
 | Inbox: newsletters, nudges, whispers, and alerts | Yes | Yes | Deleted | `user_notifications` |

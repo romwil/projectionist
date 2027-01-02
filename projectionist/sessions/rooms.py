@@ -14,6 +14,7 @@ from typing import Any, Mapping, Optional
 from projectionist.library.cached_art import art_route
 from projectionist.library.db._shared import begin_immediate
 from projectionist.sessions.live import estimate_playhead, server_time_ms
+from projectionist.sessions.browser_tabs import TAB_KIND, list_live_tabs, tab_signed_in_user
 from projectionist.sessions.shared import (
     SharedSession,
     can_read,
@@ -23,6 +24,7 @@ from projectionist.sessions.shared import (
 _DEVICE_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 SCREEN_KIND = "tv"
+HOST_KINDS = frozenset({"tv", "mac", "ipad"})
 
 
 class RoomError(Exception):
@@ -341,14 +343,46 @@ def list_rooms(db: Any, *, user: Any = None, settings: Any = None) -> list[dict[
     rooms: list[dict[str, Any]] = []
     for row in rows:
         kind = _row_kind(row)
-        if kind != SCREEN_KIND:
+        if kind not in HOST_KINDS:
             continue
         room_id = str(row["id"])
         screen_user_id = str(_row_cell(row, "user_id") or "")
         entry: dict[str, Any] = {
             "id": room_id,
             "name": str(row["label"] or "Screen"),
-            "kind": SCREEN_KIND,
+            "kind": kind,
+            "status": "idle",
+            "session_id": None,
+            "started_by": None,
+            "can_control": False,
+            "now_playing": None,
+        }
+        session = get_shared_session_for_screen(room_id)
+        if (
+            session is not None
+            and session.state != "ended"
+            and viewer_id
+            and can_read(session, user_id=viewer_id, screen_user_id=screen_user_id)
+        ):
+            role = _session_role(session, viewer_id=viewer_id, screen_user_id=screen_user_id)
+            entry["status"] = "paused" if session.state == "paused" else "playing"
+            entry["session_id"] = session.id
+            entry["started_by"] = _started_by_name(db, session.owner_id)
+            entry["can_control"] = bool(
+                role in {"owner", "screen"}
+                or (role == "guest" and session.guests_may_remote)
+            )
+            entry["now_playing"] = build_now_playing(
+                db, session, user=user, settings=settings
+            )
+        rooms.append(entry)
+    for tab in list_live_tabs(db):
+        room_id = str(tab["id"])
+        screen_user_id = str(tab.get("user_id") or "")
+        entry = {
+            "id": room_id,
+            "name": str(tab.get("label") or "This browser"),
+            "kind": TAB_KIND,
             "status": "idle",
             "session_id": None,
             "started_by": None,
@@ -391,7 +425,9 @@ def screen_signed_in_user(db: Any, room_id: str) -> str | None:
             """,
             (device,),
         ).fetchone()
-    if row is None or row["revoked_at"] is not None or _row_kind(row) != SCREEN_KIND:
+    if row is None:
+        return tab_signed_in_user(db, device)
+    if row["revoked_at"] is not None or _row_kind(row) not in HOST_KINDS:
         return None
     return str(row["user_id"] or "")
 
@@ -414,7 +450,7 @@ def rename_room(db: Any, room_id: str, name: str, *, user_id: str, is_owner: boo
                 """,
                 (device,),
             ).fetchone()
-            if row is None or row["revoked_at"] is not None or _row_kind(row) != SCREEN_KIND:
+            if row is None or row["revoked_at"] is not None or _row_kind(row) not in HOST_KINDS:
                 raise RoomError("That room is not in this household.", status_code=404)
             if not is_owner and str(row["user_id"] or "") != str(user_id or ""):
                 raise RoomError("Only the household owner can rename that room.", status_code=403)
@@ -422,6 +458,13 @@ def rename_room(db: Any, room_id: str, name: str, *, user_id: str, is_owner: boo
                 "UPDATE paired_devices SET label = ? WHERE id = ?",
                 (cleaned, device),
             )
-        return {"id": device, "name": cleaned, "kind": SCREEN_KIND}
+        kind = SCREEN_KIND
+        with db.connect() as conn:
+            found = conn.execute(
+                "SELECT kind FROM paired_devices WHERE id = ?", (device,)
+            ).fetchone()
+            if found is not None:
+                kind = _row_kind(found)
+        return {"id": device, "name": cleaned, "kind": kind}
 
     return db.run_write(_write, label="room_rename")

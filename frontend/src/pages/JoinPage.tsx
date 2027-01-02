@@ -16,7 +16,7 @@ import {
 import BrandLamp from "../components/BrandLamp";
 import KitIcon from "../components/kit/KitIcon";
 import ProjectorIllustration from "../components/brand/ProjectorIllustration";
-import { InlineBusy } from "../components/states";
+import { ActionError, InlineBusy } from "../components/states";
 import { resolveDefaultHome } from "../lib/defaultHome";
 import {
   type JoinStep,
@@ -840,9 +840,7 @@ export default function JoinPage() {
 
                   <div className="auj-actions">
                     {finishError ? (
-                      <p className="au-s" data-testid="join-finish-error">
-                        {finishError}
-                      </p>
+                      <ActionError message={finishError} testId="join-finish-fail" />
                     ) : null}
                     <button
                       type="button"

@@ -1451,6 +1451,35 @@
         "title": "PrepareBody",
         "type": "object"
       },
+      "QueuedSendPayload": {
+        "properties": {
+          "decision": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Decision",
+            "type": "string"
+          },
+          "send_id": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Send Id",
+            "type": "string"
+          }
+        },
+        "title": "QueuedSendPayload",
+        "type": "object"
+      },
+      "ReceiveSendsPayload": {
+        "properties": {
+          "allowed": {
+            "default": false,
+            "title": "Allowed",
+            "type": "boolean"
+          }
+        },
+        "title": "ReceiveSendsPayload",
+        "type": "object"
+      },
       "SeekBody": {
         "properties": {
           "position_ms": {
@@ -1524,6 +1553,49 @@
           }
         },
         "title": "SubtitlesBody",
+        "type": "object"
+      },
+      "TabPayload": {
+        "properties": {
+          "label": {
+            "default": "This browser",
+            "maxLength": 40,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "title": "TabPayload",
+        "type": "object"
+      },
+      "ThrowPayload": {
+        "properties": {
+          "id_type": {
+            "default": "rating_key",
+            "title": "Id Type",
+            "type": "string"
+          },
+          "item_id": {
+            "default": "",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "kind": {
+            "default": "",
+            "title": "Kind",
+            "type": "string"
+          },
+          "media_type": {
+            "default": "",
+            "title": "Media Type",
+            "type": "string"
+          },
+          "station_id": {
+            "default": "",
+            "title": "Station Id",
+            "type": "string"
+          }
+        },
+        "title": "ThrowPayload",
         "type": "object"
       },
       "TitlePrefsPayload": {
@@ -2324,7 +2396,7 @@
     },
     "/api/devices/me/intent": {
       "get": {
-        "description": "The paired TV's bearer. One intent, then empty until the next throw.",
+        "description": "The paired device's bearer. A TV takes once; other screens peek until Play.",
         "operationId": "devices_my_intent_api_devices_me_intent_get",
         "responses": {
           "200": {
@@ -2337,6 +2409,128 @@
           }
         },
         "summary": "Devices My Intent",
+        "tags": [
+          "client",
+          "devices"
+        ]
+      }
+    },
+    "/api/devices/me/intent/accept": {
+      "post": {
+        "operationId": "devices_intent_accept_api_devices_me_intent_accept_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Devices Intent Accept",
+        "tags": [
+          "client",
+          "devices"
+        ]
+      }
+    },
+    "/api/devices/me/intent/decline": {
+      "post": {
+        "operationId": "devices_intent_decline_api_devices_me_intent_decline_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Devices Intent Decline",
+        "tags": [
+          "client",
+          "devices"
+        ]
+      }
+    },
+    "/api/devices/me/intent/later": {
+      "post": {
+        "operationId": "devices_intent_later_api_devices_me_intent_later_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Devices Intent Later",
+        "tags": [
+          "client",
+          "devices"
+        ]
+      }
+    },
+    "/api/devices/me/intent/play": {
+      "post": {
+        "description": "First Play wins. The intent is consumed so another of your screens cannot start it.",
+        "operationId": "devices_intent_play_api_devices_me_intent_play_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Devices Intent Play",
+        "tags": [
+          "client",
+          "devices"
+        ]
+      }
+    },
+    "/api/devices/me/receive-sends": {
+      "post": {
+        "description": "A personal device opts in to receive sends from another member.",
+        "operationId": "devices_receive_sends_api_devices_me_receive_sends_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiveSendsPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Devices Receive Sends",
         "tags": [
           "client",
           "devices"
@@ -2474,6 +2668,49 @@
         ]
       }
     },
+    "/api/devices/send-targets": {
+      "get": {
+        "description": "Screens this member may send to. Not the own-only device list.",
+        "operationId": "devices_send_targets_api_devices_send_targets_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "rating_key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Rating Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Devices Send Targets",
+        "tags": [
+          "client",
+          "devices"
+        ]
+      }
+    },
     "/api/devices/setup/look": {
       "post": {
         "description": "A new device reads the addresses once. The token is not a bearer.",
@@ -2509,6 +2746,58 @@
           }
         },
         "summary": "Devices Setup Look",
+        "tags": [
+          "client",
+          "devices"
+        ]
+      }
+    },
+    "/api/devices/{device_id}/throw": {
+      "post": {
+        "description": "Queue one title or station. Consent, Youth, and an active room are checked first.",
+        "operationId": "devices_throw_api_devices__device_id__throw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThrowPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Devices Throw",
         "tags": [
           "client",
           "devices"
@@ -5670,6 +5959,136 @@
         ]
       }
     },
+    "/api/screens/tabs": {
+      "post": {
+        "description": "A browser sign-in starts a host for this tab. A device key cannot.",
+        "operationId": "open_tab_api_screens_tabs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TabPayload"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Tab",
+        "tags": [
+          "client",
+          "screens"
+        ]
+      }
+    },
+    "/api/screens/tabs/{tab_id}": {
+      "delete": {
+        "operationId": "close_tab_api_screens_tabs__tab_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "title": "Tab Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Close Tab",
+        "tags": [
+          "client",
+          "screens"
+        ]
+      }
+    },
+    "/api/screens/tabs/{tab_id}/heartbeat": {
+      "post": {
+        "operationId": "tab_heartbeat_api_screens_tabs__tab_id__heartbeat_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "title": "Tab Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tab Heartbeat",
+        "tags": [
+          "client",
+          "screens"
+        ]
+      }
+    },
     "/api/session-approvals": {
       "get": {
         "description": "Approvals waiting on this member. A requester does not see the title.",
@@ -6246,6 +6665,104 @@
         "tags": [
           "client",
           "sessions"
+        ]
+      }
+    },
+    "/api/sessions/{session_id}/queued-sends": {
+      "get": {
+        "operationId": "queued_sends_api_sessions__session_id__queued_sends_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Queued Sends Api Sessions  Session Id  Queued Sends Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Queued Sends",
+        "tags": [
+          "client",
+          "rooms"
+        ]
+      },
+      "post": {
+        "operationId": "decide_queued_send_api_sessions__session_id__queued_sends_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueuedSendPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Decide Queued Send Api Sessions  Session Id  Queued Sends Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Queued Send",
+        "tags": [
+          "client",
+          "rooms"
         ]
       }
     },

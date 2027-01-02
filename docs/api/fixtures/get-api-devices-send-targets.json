@@ -1,0 +1,24 @@
+{
+  "body": {
+    "targets": [
+      {
+        "above_limit": false,
+        "display_name": "Owner",
+        "group": "house",
+        "id": "00000000-0000-4000-8000-000000000001",
+        "is_youth": false,
+        "kind": "tv",
+        "label": "Apple TV",
+        "needs_accept": false,
+        "own": true,
+        "shared_screen": true,
+        "starts_now": true,
+        "waits_for_play": false
+      }
+    ]
+  },
+  "content_type": "application/json",
+  "method": "GET",
+  "path": "/api/devices/send-targets",
+  "status": 200
+}

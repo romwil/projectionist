@@ -4,6 +4,8 @@
 
 ### Changed
 
+- **Play in… sends a title to another screen.** Shared screens in the house and your own devices show first. An Apple TV starts at once. A Mac, iPhone, or iPad waits for Play. A send never interrupts Watch together. A browser tab can host a room it starts; closing the tab ends it.
+
 - **Plex is a link on your account, not a second sign-in.** An owner can pick the invitee’s Plex user. They join with a password or single sign-in. A Plex PIN does not open that password account. Connecting Plex later cannot replace that pick. Unlinking removes the saved token from this server.
 
 - **A device key cannot approve another device or open owner settings.** Approving stays a browser sign-in. A member sees only their own devices. Device hashes use the session secret, so changing that secret signs every device out. Native Play keeps a nonce, not the raw playlist token. A Mac can sign in as a Mac.

@@ -155,7 +155,7 @@ export default function SignInMethodsPanel() {
           Last practised: {practised}
         </p>
         {status ? <p className="status">{status}</p> : null}
-        {error ? <ActionError message={error} testId="recovery-practice-error" /> : null}
+        {error ? <ActionError message={error} testId="recovery-practice-fail" /> : null}
       </section>
     </div>
   );

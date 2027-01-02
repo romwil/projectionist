@@ -23,6 +23,7 @@
     "authenticated": true,
     "capabilities": {
       "approvals": 1,
+      "browser_tab_host": 1,
       "cached_art": 1,
       "caption_tracks": 0,
       "device_code": 1,
@@ -39,6 +40,7 @@
       "preroll_warm_start": 1,
       "push": 0,
       "rooms": 1,
+      "send_targets": 1,
       "session_captions": 1,
       "session_handoff": 1,
       "session_join": 1,

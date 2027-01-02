@@ -4115,6 +4115,43 @@ export async function throwToAppleTv(deviceId: string, payload: JsonObject) {
   });
 }
 
+export async function listSendTargets(ratingKey = "") {
+  const key = String(ratingKey || "").trim();
+  const query = key ? `?rating_key=${encodeURIComponent(key)}` : "";
+  return api<{ targets?: JsonObject[] }>(`/devices/send-targets${query}`);
+}
+
+export async function openBrowserTab(label = "This browser") {
+  return api<{ id?: string; kind?: string; label?: string }>("/screens/tabs", {
+    method: "POST",
+    body: JSON.stringify({ label }),
+  });
+}
+
+export async function heartbeatBrowserTab(tabId: string) {
+  return api(`/screens/tabs/${encodeURIComponent(tabId)}/heartbeat`, { method: "POST" });
+}
+
+export async function closeBrowserTab(tabId: string) {
+  return api(`/screens/tabs/${encodeURIComponent(tabId)}`, { method: "DELETE" });
+}
+
+export async function listQueuedSends(sessionId: string) {
+  return api<{ sends?: JsonObject[] }>(
+    `/sessions/${encodeURIComponent(sessionId)}/queued-sends`,
+  );
+}
+
+export async function decideQueuedSend(
+  sessionId: string,
+  payload: { decision: string; send_id?: string },
+) {
+  return api(`/sessions/${encodeURIComponent(sessionId)}/queued-sends`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export type RoomStatus = "playing" | "paused" | "idle" | "offline";
 
 export type RoomNowPlaying = {
