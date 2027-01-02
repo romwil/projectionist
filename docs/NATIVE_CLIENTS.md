@@ -30,6 +30,8 @@ Jump to: [Principles](#principles) · [Sign-in](#signing-in) · [Capabilities](#
 
 Every credential is sent as `Authorization: Bearer <credential>`; the server stores only a hash (`hash_secret` in `devices/pairing.py`). Members see and revoke their devices in **Settings → Apple TV** today; *proposed:* that page becomes **Settings → Devices** for every kind.
 
+The web app stays on the user door (`:8788`). Native clients will use a separate app door (`:8789`) that accepts a device bearer and path-token media, ignores cookies, and never signs anyone in. That listener stays off until its checks pass and the owner turns it on. Port 8789 is not mapped and is not on any tunnel. Sign-in stays on the user door.
+
 ```bash
 # A paired device checks who it is (device bearer)
 curl -s -H "Authorization: Bearer YOUR_DEVICE_CREDENTIAL" \

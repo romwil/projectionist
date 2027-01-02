@@ -101,6 +101,13 @@ class UvicornTimeoutTests(unittest.TestCase):
             env.pop("PROJECTIONIST_THEATER_PORT", None)
             self.assertEqual(resolve_theater_port(), 8791)
 
+    def test_resolve_app_door_port_default(self) -> None:
+        from projectionist.web.__main__ import resolve_app_door_port
+
+        with patch.dict("os.environ", {}, clear=False) as env:
+            env.pop("PROJECTIONIST_APP_DOOR_PORT", None)
+            self.assertEqual(resolve_app_door_port(), 8789)
+
 
 class LobbyOptInTests(unittest.TestCase):
     """PRD-013: the unauthenticated theater port opens only after the owner opts in."""

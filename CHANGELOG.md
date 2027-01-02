@@ -12,6 +12,8 @@
 
 - **A player can fetch a film, a Live channel, or weather media from a URL that carries its own token.** Opening the play still needs a signed-in member. The web player keeps the cookie playlist.
 
+- **The app door is a separate listener for native clients.** It answers only with a device key, ignores cookies, and stays off until its checks pass and the owner turns it on. Port 8789 is not mapped and is not on any tunnel.
+
 ### Fixed
 
 - **Describing a Live channel in a sentence works again.** Most sentences ended in "The curator couldn't find anything in your library for that", because the curator named several shows or collections in one place and all of them were dropped. Each one is used now, still only if it is in your library. A draft can hold up to 24 sources instead of 8, and each goes by its real title.
