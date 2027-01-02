@@ -32,6 +32,7 @@ from projectionist.library.playback import (
     reset_playback_sessions,
     switch_playback_audio,
 )
+from tests.playback_helpers import _ensure_playback_secret
 
 
 _MULTI_AUDIO_XML = """<?xml version="1.0" encoding="UTF-8"?>
@@ -115,6 +116,7 @@ class PlexAudioParsingTests(unittest.TestCase):
 class PlexPlaybackAudioSwitchTests(unittest.TestCase):
     def setUp(self) -> None:
         reset_playback_sessions()
+        _ensure_playback_secret()
 
     def tearDown(self) -> None:
         reset_playback_sessions()
