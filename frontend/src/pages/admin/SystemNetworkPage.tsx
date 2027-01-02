@@ -102,7 +102,11 @@ export default function SystemNetworkPage() {
                   ? "Owner second step is on"
                   : "Owner second step is off"}
               </li>
-              <li>Curator tools stay on the home network</li>
+              <li>
+                {exposure.mcp_home_network_only
+                  ? "Curator tools stay on the home network"
+                  : "Curator tools can be reached from outside"}
+              </li>
               <li>
                 {exposure.no_docker_socket ? "No Docker socket" : "A Docker socket is present"}
               </li>
@@ -118,8 +122,10 @@ export default function SystemNetworkPage() {
           <section className="olp-card" data-testid="network-app-door">
             <h2>App door</h2>
             <p>
-              Status: {exposure.app_door?.on ? "on" : "off"}. Waiting for the app-door checks to
-              pass; it turns on after that.
+              Status: {exposure.app_door?.on ? "on" : "off"}.
+              {exposure.app_door?.on
+                ? " Only the apps, with a device key."
+                : " Waiting for the app-door checks to pass; it turns on after that."}
             </p>
             <p>Only the apps, with a device key. No web pages, no sign-in, no cookies.</p>
             <p>

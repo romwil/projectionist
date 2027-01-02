@@ -28,7 +28,6 @@ from projectionist.web.auth import (
     _user_from_device_bearer,
 )
 from projectionist.web.client_contract import CLIENT_ROUTES, iter_api_routes
-from projectionist.web.ingress import request_is_trusted_https
 from projectionist.web.visitor import PeerMiddleware, identify
 
 DEFAULT_APP_DOOR_PORT = 8789
@@ -160,7 +159,18 @@ def _https_allowed(request: Request) -> bool:
     visitor = identify(request)
     if not visitor.outside:
         return True
-    return request_is_trusted_https(request)
+    if str(request.url.scheme or "").lower() == "https":
+        return True
+    from projectionist.web.rate_limit import peer_is_trusted_proxy, trust_proxy_headers
+    from projectionist.web.visitor import socket_peer
+
+    if not trust_proxy_headers():
+        return False
+    peer = socket_peer(request)
+    if not peer or not peer_is_trusted_proxy(peer):
+        return False
+    forwarded = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return forwarded == "https"
 
 
 def _strip_cookie_header(scope: Scope) -> None:
@@ -259,7 +269,10 @@ def create_app_door(source: FastAPI | None = None) -> FastAPI:
         openapi_url=None,
     )
     _copy_allowed_routes(mounted, door)
+    from projectionist.web.public_body_limit import PublicBodyLimitMiddleware
+
     door.add_middleware(AppDoorMiddleware)
+    door.add_middleware(PublicBodyLimitMiddleware)
     door.add_middleware(PeerMiddleware)
     door.state.app_door = True
     return door

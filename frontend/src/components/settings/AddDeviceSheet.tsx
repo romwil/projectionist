@@ -82,7 +82,7 @@ export default function AddDeviceSheet({ onClose }: { onClose: () => void }) {
           <div className="add-device-copy">
             <p className="add-device-kicker">On the new device</p>
             <ol>
-              <li>Open the Projectionist app, or the phone’s camera.</li>
+              <li>Open the Projectionist app.</li>
               <li>Scan this, or paste the link on a Mac.</li>
               <li>Sign in once.</li>
             </ol>
