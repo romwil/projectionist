@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Unraid Community Applications template — Projectionist 1.60.4 -->
+<!-- Unraid Community Applications template — Projectionist 1.61.0 -->
 <Container version="2">
   <Name>projectionist</Name>
   <Repository>romwil/projectionist:latest</Repository>
@@ -21,6 +21,9 @@
   <CPUset/>
   <Requires>Plex Media Server on your LAN. Optional: Radarr, Sonarr, Tautulli, Fanart.tv, and an LLM API key or Ollama on the Unraid host.</Requires>
   <Changes>
+### 1.61.0
+Apps can find the household and sign in on the household page. Passkeys work on that address. The app door stays off until an owner turns it on.
+
 ### 1.60.4
 Year in review shows only your own star ratings, its genre lines are checked against the numbers, and the curator's line on Profile never guesses a gender.
 
@@ -48,16 +51,13 @@ Some Blu-ray films start in seconds instead of a minute, and a finished film sta
 ### 1.59.19
 Films that can't start say so at once, sign-in locks that can't be used against you, links that rest after six quiet hours, and the current icon.
 
-### 1.59.18
-Films wait behind Ask the curator on a phone, Lights Up artwork, visitors told apart behind any proxy, Sign in again when a sign-in page in front expires
-
 Older releases: https://github.com/romwil/projectionist/blob/main/CHANGELOG.md
   </Changes>
   <Description>
 Projectionist is a private movie-and-TV companion for your Plex household: ask for something to watch, browse your library by mood and connection, and keep everyone's picks their own. Connect Plex, Radarr, Sonarr, TMDB, and your preferred LLM provider (cloud API or Ollama).
 
 **Updating (important)**
-- Repository default: `romwil/projectionist:latest` (pin `:1.60` / `:1.60.4` if preferred). During the compatibility window the same digests are also published as `romwil/curatorx:*`.
+- Repository default: `romwil/projectionist:latest` (pin `:1.61` / `:1.61.0` if preferred). During the compatibility window the same digests are also published as `romwil/curatorx:*`.
 - On the Docker page, use **Check for Updates**, then **apply update** (or **Force Update**). Your settings and data under `/config` are kept.
 - Full notes: https://github.com/romwil/projectionist/blob/main/docs/wiki/Unraid.md
 
