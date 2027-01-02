@@ -22,8 +22,8 @@ CLIENT_TAG = "client"
 SNAPSHOT_PATH = "docs/api/openapi.json"
 
 # Paths are the templates FastAPI stores on the route (including ``{path:path}``).
-# Claim, revoke, and throw stay off this list: a signed-in web member uses them.
-# The device reads ``GET /api/devices/me/intent``.
+# Claim and revoke stay off this list: a signed-in web member uses them.
+# Native clients send with throw, read send-targets, and pick up an intent.
 CLIENT_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/api/health"),
@@ -53,6 +53,18 @@ CLIENT_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", "/api/me/title-prefs/{rating_key}"),
         ("PUT", "/api/me/title-prefs/{rating_key}"),
         ("GET", "/api/devices/me/intent"),
+        ("GET", "/api/devices/send-targets"),
+        ("POST", "/api/devices/{device_id}/throw"),
+        ("POST", "/api/devices/me/intent/accept"),
+        ("POST", "/api/devices/me/intent/play"),
+        ("POST", "/api/devices/me/intent/later"),
+        ("POST", "/api/devices/me/intent/decline"),
+        ("POST", "/api/devices/me/receive-sends"),
+        ("POST", "/api/screens/tabs"),
+        ("POST", "/api/screens/tabs/{tab_id}/heartbeat"),
+        ("DELETE", "/api/screens/tabs/{tab_id}"),
+        ("GET", "/api/sessions/{session_id}/queued-sends"),
+        ("POST", "/api/sessions/{session_id}/queued-sends"),
         ("GET", "/api/rooms"),
         ("POST", "/api/sessions"),
         ("GET", "/api/sessions/{session_id}"),

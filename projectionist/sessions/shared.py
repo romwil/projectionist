@@ -60,6 +60,7 @@ class SharedSession:
     volume: int = 100
     muted: bool = False
     last_nav_command: str = ""
+    queued_sends: list[dict[str, Any]] = field(default_factory=list)
 
     def public(self) -> dict[str, Any]:
         """What a participant may read. The join code stays off this object."""

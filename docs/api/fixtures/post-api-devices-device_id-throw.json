@@ -1,0 +1,14 @@
+{
+  "body": {
+    "detail": "Starting in the Apple TV.",
+    "device_id": "00000000-0000-4000-8000-000000000001",
+    "intent_id": "00000000-0000-4000-8000-000000000001",
+    "starts_now": true,
+    "status": "queued"
+  },
+  "content_type": "application/json",
+  "example_path": "/api/devices/00000000-0000-4000-8000-000000000001/throw",
+  "method": "POST",
+  "path": "/api/devices/{device_id}/throw",
+  "status": 200
+}

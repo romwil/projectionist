@@ -18,6 +18,7 @@ from projectionist.library.playback import (
     session_public_payload,
     start_playback,
 )
+from tests.playback_helpers import _ensure_playback_secret
 
 
 def _session_param(url: str) -> str:
@@ -27,6 +28,7 @@ def _session_param(url: str) -> str:
 class PlexSeekSessionTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmpdir = tempfile.TemporaryDirectory()
+        _ensure_playback_secret()
         self.db = Database(Path(self._tmpdir.name) / "play.db")
         self.db.upsert_library_item(
             {
