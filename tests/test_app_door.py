@@ -157,6 +157,19 @@ class AppDoorListenerTests(unittest.TestCase):
         self.assertEqual(self.door.post("/api/auth/local/login", json={}).status_code, 404)
         self.assertEqual(self.door.options("/api/features").status_code, 404)
 
+    def test_handshake_routes_stay_off_the_app_door(self) -> None:
+        self.assertEqual(self.door.post("/api/auth/plex/pin", json={}).status_code, 404)
+        self.assertEqual(self.door.get("/api/auth/plex/pin/1").status_code, 404)
+        self.assertEqual(self.door.get("/api/auth/oidc/authorize").status_code, 404)
+        self.assertEqual(self.door.post("/api/auth/oidc/authorize", json={}).status_code, 404)
+        self.assertEqual(self.door.get("/api/auth/oidc/callback").status_code, 404)
+        self.assertEqual(self.door.post("/api/auth/oidc/exchange", json={}).status_code, 404)
+        self.assertEqual(self.door.post("/api/auth/owner-code/step", json={}).status_code, 404)
+        self.assertEqual(self.door.get("/api/invites/validate").status_code, 404)
+        self.assertEqual(self.door.post("/api/invites/redeem/local", json={}).status_code, 404)
+        self.assertEqual(self.door.post("/api/access-requests", json={}).status_code, 404)
+        self.assertEqual(self.door.post("/api/auth/local/register", json={}).status_code, 404)
+
     def test_anonymous_features_and_health_are_401(self) -> None:
         self.assertEqual(self.door.get("/api/health").status_code, 401)
         self.assertEqual(self.door.get("/api/features").status_code, 401)
@@ -191,8 +204,41 @@ class AppDoorListenerTests(unittest.TestCase):
             headers=headers,
         )
         self.assertEqual(claim.status_code, 404)
+        approve = self.door.post(
+            "/api/auth/device-code/approve",
+            json={"code": "ABCD-EFGH"},
+            headers=headers,
+        )
+        self.assertEqual(approve.status_code, 404)
         settings = self.door.get("/api/settings", headers=headers)
         self.assertEqual(settings.status_code, 404)
+
+    def test_setup_token_cannot_call_me_on_the_app_door(self) -> None:
+        issued = self.user.post("/api/devices/setup")
+        self.assertEqual(issued.status_code, 200, issued.text)
+        token = issued.json()["token"]
+        looked = self.door.post("/api/devices/setup/look", json={"token": token})
+        self.assertEqual(looked.status_code, 200, looked.text)
+        self.assertNotIn("credential", looked.json())
+        me = self.door.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(me.status_code, 401, me.text)
+
+    def test_tokenless_live_and_weather_media_are_404(self) -> None:
+        self.assertEqual(
+            self.door.get("/api/live-channels/stream/ch-1/index.m3u8").status_code,
+            404,
+        )
+        self.assertEqual(self.door.get("/api/live/weather/audio/clip.mp3").status_code, 404)
+        self.assertEqual(self.door.get("/api/live/weather/image/img-1").status_code, 404)
+        cookie = self.user.cookies.get(SESSION_COOKIE_NAME)
+        refused = self.door.get(
+            "/api/live/weather/audio/clip.mp3",
+            headers={"Cookie": f"{SESSION_COOKIE_NAME}={cookie}"},
+        )
+        self.assertEqual(refused.status_code, 404)
 
     def test_tokenless_library_media_is_404_and_path_token_works(self) -> None:
         credential = self._pair()
