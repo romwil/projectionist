@@ -12,7 +12,12 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from projectionist.web.bonjour import advertisement_record, public_fingerprint, public_server_id
+from projectionist.web.bonjour import (
+    advertisement_record,
+    announcement_packet,
+    public_fingerprint,
+    public_server_id,
+)
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
 from projectionist.web.setup_link import consume_setup_token, issue_setup_token, reset_setup_tokens
@@ -49,6 +54,15 @@ class SetupLinkUnitTests(unittest.TestCase):
         self.assertNotIn("test-setup-link-secret", blob)
         self.assertNotIn(os.environ["PROJECTIONIST_SESSION_SECRET"], blob)
         self.assertNotEqual(fingerprint, server_id)
+
+    def test_bonjour_packet_carries_the_fingerprint_and_no_secret(self) -> None:
+        record = advertisement_record(port=8788)
+        packet = announcement_packet(record, host="projectionist", address="192.0.2.10")
+        self.assertIn(record["txt"]["fingerprint"].encode("ascii"), packet)
+        self.assertIn(record["txt"]["fingerprint"][:8].encode("ascii"), packet)
+        self.assertNotIn(b"test-setup-link-secret", packet)
+        self.assertNotIn(os.environ["PROJECTIONIST_SESSION_SECRET"].encode("ascii"), packet)
+        self.assertEqual(record["port"], 8788)
 
 
 class SetupLinkApiTests(unittest.TestCase):
