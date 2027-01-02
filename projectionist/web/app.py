@@ -1663,7 +1663,8 @@ def ready() -> Dict[str, str]:
 def get_features(request: Request) -> Dict[str, Any]:
     settings = _settings()
     db = _db()
-    if settings.features.multi_user_enabled:
+    app_door = bool(getattr(request.state, "app_door", False))
+    if settings.features.multi_user_enabled or app_door:
         user = try_get_current_user(request, db)
         if user is None:
             return _features_payload(None, authenticated=False, request=request)
