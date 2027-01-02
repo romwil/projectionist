@@ -1498,7 +1498,7 @@ def _features_payload(
                 ),
             },
             "auth_methods": methods,
-            "sign_in": sign_in_public(settings),
+            "sign_in": sign_in_public(settings, request),
             "setup_state": setup_state,
             "authenticated": False,
             "user": None,
@@ -1567,7 +1567,7 @@ def _features_payload(
             "oidc_provider_name": settings.auth.oidc_provider_name or "SSO",
         },
         "auth_methods": available_auth_methods(settings, request),
-        "sign_in": sign_in_public(settings),
+        "sign_in": sign_in_public(settings, request),
         "seerr": {
             "link_on_login": settings.seerr.link_on_login,
             "require_linked_user_for_requests": settings.seerr.require_linked_user_for_requests,

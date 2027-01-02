@@ -66,8 +66,8 @@ class PasskeysMixin:
     def update_passkey_sign_count(self, passkey_id: str, sign_count: int) -> None:
         with self.connect() as conn:
             conn.execute(
-                "UPDATE passkeys SET sign_count = ?, last_used_at = ? WHERE id = ?",
-                (int(sign_count), time.time(), passkey_id),
+                "UPDATE passkeys SET sign_count = ?, last_used_at = ? WHERE id = ? AND sign_count < ?",
+                (int(sign_count), time.time(), passkey_id, int(sign_count)),
             )
 
     def delete_passkey(self, user_id: str, passkey_id: str) -> bool:
