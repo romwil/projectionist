@@ -62,7 +62,7 @@ def device_row(db: Any, device_id: str) -> Optional[Dict[str, Any]]:
         row = conn.execute(
             """
             SELECT d.id, d.user_id, d.label, d.kind, d.revoked_at, d.receive_sends,
-                   u.display_name, u.is_youth
+                   d.shared_screen, u.display_name, u.is_youth
             FROM paired_devices d
             LEFT JOIN users u ON u.id = d.user_id
             WHERE d.id = ?
@@ -85,6 +85,12 @@ def device_row(db: Any, device_id: str) -> Optional[Dict[str, Any]]:
         except (TypeError, ValueError):
             youth = bool(row["is_youth"])
     kind = _kind(row)
+    shared = False
+    if "shared_screen" in keys and row["shared_screen"] is not None:
+        try:
+            shared = bool(int(row["shared_screen"] or 0))
+        except (TypeError, ValueError):
+            shared = bool(row["shared_screen"])
     return {
         "id": str(row["id"]),
         "user_id": str(row["user_id"] or ""),
@@ -94,8 +100,8 @@ def device_row(db: Any, device_id: str) -> Optional[Dict[str, Any]]:
         "receive_sends": bool(receive),
         "display_name": str(row["display_name"] or "") if "display_name" in keys else "",
         "is_youth": youth,
-        "shared_screen": kind == "tv",
-        "starts_now": starts_now(kind),
+        "shared_screen": shared,
+        "starts_now": shared,
     }
 
 
@@ -118,7 +124,7 @@ def list_send_targets(
     with db.connect() as conn:
         rows = conn.execute(
             """
-            SELECT d.id, d.user_id, d.label, d.kind, d.receive_sends,
+            SELECT d.id, d.user_id, d.label, d.kind, d.receive_sends, d.shared_screen,
                    u.display_name, u.is_youth
             FROM paired_devices d
             LEFT JOIN users u ON u.id = d.user_id
@@ -139,7 +145,12 @@ def list_send_targets(
                 receive = bool(int(row["receive_sends"] or 0))
             except (TypeError, ValueError):
                 receive = bool(row["receive_sends"])
-        shared = kind == "tv"
+        shared = False
+        if "shared_screen" in keys and row["shared_screen"] is not None:
+            try:
+                shared = bool(int(row["shared_screen"] or 0))
+            except (TypeError, ValueError):
+                shared = bool(row["shared_screen"])
         own = owner == caller
         if not (shared or own or receive):
             continue
@@ -174,8 +185,8 @@ def list_send_targets(
                 "shared_screen": shared,
                 "own": own,
                 "group": group,
-                "starts_now": starts_now(kind),
-                "waits_for_play": not starts_now(kind),
+                "starts_now": shared,
+                "waits_for_play": not shared,
                 "is_youth": youth,
                 "above_limit": above_limit,
                 "needs_accept": (not own) and (not shared),

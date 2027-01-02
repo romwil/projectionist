@@ -49,7 +49,6 @@ from projectionist.devices.send import (
     list_send_targets,
     peek_intent,
     set_receive_sends,
-    starts_now,
     store_intent as store_send_intent,
     take_intent as take_send_intent,
 )
@@ -409,7 +408,7 @@ def _queue_on_room(device_id: str, stored: Dict[str, str], *, sender_id: str, se
         "status": "queued_for_room",
         "device_id": device_id,
         "session_id": session.id,
-        "detail": "Sent to the room. It's up next.",
+        "detail": "Sent to the room. It's up next; the host decides when.",
     }
 
 
@@ -496,16 +495,17 @@ def devices_throw(
         raise
     status = "queued"
     detail = ""
-    if starts_now(target["kind"]):
+    starts = bool(target.get("shared_screen"))
+    if starts:
         detail = f"Starting in the {target['label']}."
     else:
-        detail = "Press Play there when you're ready."
+        detail = f"Sent. Open Projectionist on {target['label']} within 10 minutes."
     return _json(
         {
             "status": status,
             "device_id": target["id"],
             "intent_id": intent_id,
-            "starts_now": starts_now(target["kind"]),
+            "starts_now": starts,
             "detail": detail,
         }
     )
@@ -565,8 +565,7 @@ def devices_my_intent(request: Request, user=Depends(get_current_user_dep)) -> J
     """The paired device's bearer. A TV takes once; other screens peek until Play."""
     device = _intent_device(request, user)
     row = device_row(_db(), device["id"]) or {}
-    kind = str(row.get("kind") or device.get("kind") or "tv")
-    if starts_now(kind):
+    if row.get("shared_screen"):
         intent = _recheck_intent(device, take_send_intent(_db(), device["id"]))
         if intent and intent.get("waiting"):
             return _json({"intent": {"id": intent.get("id"), "waiting": True}})

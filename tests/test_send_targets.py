@@ -132,6 +132,45 @@ class SendTargetsTests(unittest.TestCase):
         self.assertTrue(house["starts_now"])
         self.assertEqual(owner["role"], "owner")
 
+    def test_kind_alone_does_not_make_a_shared_screen(self) -> None:
+        self._plex_login(1, "Owner")
+        mac_id, _mac_cred = self._pair(kind="mac", label="Desk")
+        self._plex_login(1, "Owner")
+        listed = self.client.get("/api/devices")
+        mac = [row for row in listed.json()["devices"] if row["id"] == mac_id][0]
+        self.assertEqual(mac["kind"], "mac")
+        self.assertFalse(mac["shared_screen"])
+        from projectionist.web.jobs import get_job_manager
+
+        db = get_job_manager().db
+
+        def _claim_tv() -> None:
+            with db.connect() as conn:
+                conn.execute(
+                    "UPDATE paired_devices SET kind = 'tv' WHERE id = ?",
+                    (mac_id,),
+                )
+
+        db.run_write(_claim_tv, label="claim_tv_kind")
+        self._plex_login(1, "Owner")
+        targets = self.client.get("/api/devices/send-targets")
+        claimed = [row for row in targets.json()["targets"] if row["id"] == mac_id][0]
+        self.assertEqual(claimed["kind"], "tv")
+        self.assertFalse(claimed["shared_screen"])
+        self.assertFalse(claimed["starts_now"])
+        self._insert_title("rk-pg")
+        self._plex_login(2, "Member")
+        thrown = self.client.post(
+            f"/api/devices/{mac_id}/throw",
+            json={
+                "kind": "title",
+                "media_type": "movie",
+                "item_id": "rk-pg",
+                "id_type": "rating_key",
+            },
+        )
+        self.assertEqual(thrown.status_code, 403, thrown.text)
+
     def test_same_account_sibling_mac_waits_for_play(self) -> None:
         self._plex_login(1, "Owner")
         mac_id, mac_cred = self._pair(kind="mac", label="Desk")

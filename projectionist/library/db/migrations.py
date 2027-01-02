@@ -424,6 +424,13 @@ def _screens_and_rooms(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) ->
         conn.execute(
             "ALTER TABLE paired_devices ADD COLUMN receive_sends INTEGER NOT NULL DEFAULT 0"
         )
+    if "shared_screen" not in devices:
+        conn.execute(
+            "ALTER TABLE paired_devices ADD COLUMN shared_screen INTEGER NOT NULL DEFAULT 0"
+        )
+        # TVs already in the house were set up as shared screens. Kind alone
+        # does not make a later device shared.
+        conn.execute("UPDATE paired_devices SET shared_screen = 1 WHERE kind = 'tv'")
     intents = {str(row[1]) for row in conn.execute("PRAGMA table_info(device_throw_intents)")}
     if "expires_at" not in intents:
         conn.execute("ALTER TABLE device_throw_intents ADD COLUMN expires_at REAL")

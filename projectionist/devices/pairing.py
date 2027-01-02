@@ -53,7 +53,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import json
 import re
 import secrets
 import time
@@ -422,11 +421,13 @@ def poll_pending(db: Any, pending_id: str) -> Dict[str, Any]:
                 return _issue_again()
             # Paired only now: an approved TV that never comes is not a device.
             device_kind = clean_kind(row["kind"] if "kind" in row.keys() else None)
+            # Approving a TV setup makes a shared screen. Kind stays a label.
+            shared = 1 if device_kind == "tv" else 0
             conn.execute(
                 """
                 INSERT INTO paired_devices (
-                    id, user_id, label, credential_hash, created_at, kind
-                ) VALUES (?, ?, ?, ?, ?, ?)
+                    id, user_id, label, credential_hash, created_at, kind, shared_screen
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     str(row["device_id"]),
@@ -435,6 +436,7 @@ def poll_pending(db: Any, pending_id: str) -> Dict[str, Any]:
                     hash_secret(credential),
                     now,
                     device_kind,
+                    shared,
                 ),
             )
             return {
@@ -738,7 +740,7 @@ def list_devices(db: Any) -> list[Dict[str, Any]]:
         rows = conn.execute(
             """
             SELECT d.id, d.user_id, d.label, d.kind, d.created_at,
-                   d.last_used_at, d.last_from, d.receive_sends,
+                   d.last_used_at, d.last_from, d.receive_sends, d.shared_screen,
                    u.display_name, u.role, u.is_youth
             FROM paired_devices d
             LEFT JOIN users u ON u.id = d.user_id
@@ -766,7 +768,9 @@ def list_devices(db: Any) -> list[Dict[str, Any]]:
                 "last_from": str(row["last_from"] or "unknown")
                 if "last_from" in row.keys()
                 else "unknown",
-                "shared_screen": str(row["kind"] or "tv") == "tv",
+                "shared_screen": bool(int(row["shared_screen"] or 0))
+                if "shared_screen" in row.keys() and row["shared_screen"] is not None
+                else False,
                 "receive_sends": bool(int(row["receive_sends"] or 0))
                 if "receive_sends" in row.keys() and row["receive_sends"] is not None
                 else False,

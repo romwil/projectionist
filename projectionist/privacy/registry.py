@@ -475,7 +475,7 @@ STORES: Tuple[PersonalStore, ...] = (
         subject_cols=("user_id",),
         erase="activity",
         secret_cols=("credential_hash",),
-        covers_cols=("label", "kind", "receive_sends"),
+        covers_cols=("label", "kind", "receive_sends", "shared_screen"),
     ),
     PersonalStore(
         table="sign_in_clients",

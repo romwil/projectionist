@@ -65,10 +65,10 @@ export function sendTargetHint(target: SendTarget) {
 export function playInSentSentence(target: SendTarget, status: string, detail: string) {
   const said = String(detail || "").trim();
   if (said) return said;
-  if (status === "queued_for_room") return "Sent to the room. It's up next.";
+  if (status === "queued_for_room") return "Sent to the room. It's up next; the host decides when.";
   if (status === "waiting") return "Asked. Waiting for a yes.";
   if (target.starts_now) return `Starting in the ${target.label}.`;
-  return "Press Play there when you're ready.";
+  return `Sent. Open Projectionist on ${target.label} within 10 minutes.`;
 }
 
 export function playInFailSentence(message: string) {

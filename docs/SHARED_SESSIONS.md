@@ -137,7 +137,7 @@ curl -s -H "Authorization: Bearer YOUR_CREDENTIAL" \
 
 The household owner, or the member signed in on that screen, can rename it with `PATCH /api/rooms/{id}` and `{"name": "Den"}`.
 
-**How this works.** The capability `rooms` is `1`. `send_targets` is `1`. `browser_tab_host` is `1`. The list is only the name. **Honest limit.** What is playing is not on this list. Play in… does not list a browser tab. A send never interrupts a Watch together: it queues, and the host decides. Sends expire after about 10 minutes. `GET /api/devices` stays own-only for members.
+**How this works.** The capability `rooms` is `1`. `send_targets` is `1`. `browser_tab_host` is `1`. The list is only the name. A shared screen is one the household set up as a TV; the kind label alone does not make a screen shared. **Honest limit.** What is playing is not on this list. Play in… does not list a browser tab. A send never interrupts a Watch together: it queues, and the host decides. Sends expire after about 10 minutes. `GET /api/devices` stays own-only for members.
 
 ## Roadmap items
 
