@@ -59,8 +59,10 @@ class SetupLinkUnitTests(unittest.TestCase):
         record = advertisement_record(port=8788)
         packet = announcement_packet(record, host="projectionist", address="192.0.2.10")
         self.assertIn(record["txt"]["fingerprint"].encode("ascii"), packet)
+        self.assertIn(record["txt"]["fingerprint"][:8].encode("ascii"), packet)
         self.assertNotIn(b"test-setup-link-secret", packet)
         self.assertNotIn(os.environ["PROJECTIONIST_SESSION_SECRET"].encode("ascii"), packet)
+        self.assertEqual(record["port"], 8788)
 
 
 class SetupLinkApiTests(unittest.TestCase):
@@ -133,6 +135,23 @@ class SetupLinkApiTests(unittest.TestCase):
         self.assertEqual(again.status_code, 410)
         me = bare.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
         self.assertEqual(me.status_code, 401)
+
+    def test_setup_look_does_not_rewrite_home(self) -> None:
+        from projectionist.web.addresses import observed_home, remember_home, reset_observed_home
+
+        reset_observed_home()
+        remember_home("http://192.168.1.20:8788")
+        issued = self.client.post("/api/devices/setup")
+        token = issued.json()["token"]
+        bare = TestClient(self.client.app)
+        looked = bare.post(
+            "/api/devices/setup/look",
+            json={"token": token},
+            headers={"Host": "10.0.0.9:8789"},
+        )
+        self.assertEqual(looked.status_code, 200, looked.text)
+        self.assertEqual(observed_home(), "http://192.168.1.20:8788")
+        reset_observed_home()
 
     def test_features_omit_app_away_while_the_listener_is_off(self) -> None:
         features = self.client.get("/api/features")

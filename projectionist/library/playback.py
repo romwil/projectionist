@@ -7,7 +7,6 @@ keeps Tunarr off the wire.
 
 from __future__ import annotations
 
-import hmac
 import logging
 import re
 import secrets
@@ -317,6 +316,21 @@ def validate_playback_path(relative_path: str) -> str:
     return cleaned
 
 
+_TOKEN_MEDIA_SUFFIXES = (".m3u8", ".ts", ".m4s", ".mp4", ".aac", ".vtt", ".key")
+
+
+def token_media_path_allowed(relative_path: str) -> bool:
+    """A leaked path token may fetch playlists and segments, not other Plex paths."""
+    try:
+        cleaned = validate_playback_path(relative_path)
+    except PlaybackError:
+        return False
+    lower = cleaned.lower()
+    if lower in {"index.m3u8", "master.m3u8"}:
+        return True
+    return lower.endswith(_TOKEN_MEDIA_SUFFIXES)
+
+
 def playback_proxy_base(session_id: str, media_token: str = "") -> str:
     base = f"/api/library/playback/{quote(str(session_id), safe='')}"
     token = str(media_token or "").strip()
@@ -343,8 +357,10 @@ def session_for_media_token(session_id: str, token: str) -> PlaybackSession:
     if session is None or session.closed:
         raise PlaybackError("That playback session has ended.", status_code=404)
     expected = derive_path_token("library", sid, session.media_nonce)
+    from projectionist.web.path_tokens import tokens_match
+
     given = str(token or "")
-    if not given or not hmac.compare_digest(expected, given):
+    if not given or not tokens_match(expected, given):
         raise PlaybackError("That playback session has ended.", status_code=404)
     seen = float(session.media_token_seen_at or session.created_at or 0)
     if time.time() - seen >= float(MEDIA_TOKEN_TTL_SECONDS):

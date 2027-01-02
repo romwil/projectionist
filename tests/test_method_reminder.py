@@ -118,3 +118,34 @@ class MethodReminderTests(unittest.TestCase):
             headers={"Origin": "http://testserver"},
         )
         self.assertEqual(refused.status_code, 400, refused.text)
+
+    def test_saving_the_date_keeps_household_login(self) -> None:
+        with patch(
+            "projectionist.web.auth.fetch_plex_account",
+            return_value={"id": 1, "title": "Owner", "email": "owner@example.com"},
+        ):
+            signed = sign_in_plex_token(self.client, "token-1")
+        self.assertEqual(signed.status_code, 200, signed.text)
+        saved = self.client.put(
+            "/api/settings",
+            json={"auth": {"plex_method_deadline": "2027-02-01"}},
+        )
+        self.assertEqual(saved.status_code, 200, saved.text)
+        settings = self.client.get("/api/settings")
+        self.assertEqual(settings.status_code, 200, settings.text)
+        body = settings.json()
+        self.assertTrue(body["features"]["multi_user_enabled"])
+        self.assertTrue(body["auth"]["plex_login_enabled"])
+        self.assertEqual(body["auth"]["plex_method_deadline"], "2027-02-01")
+
+    def test_plex_member_can_add_a_password(self) -> None:
+        self._plex_member()
+        added = self.client.post(
+            "/api/auth/password/set",
+            json={"new_password": "another-way-in"},
+            headers={"Origin": "http://testserver"},
+        )
+        self.assertEqual(added.status_code, 200, added.text)
+        me = self.client.get("/api/auth/me")
+        self.assertTrue(me.json()["user"]["has_password"])
+        self.assertNotIn("add_another_method", me.json()["user"])

@@ -855,14 +855,14 @@ def register_auth_routes(app):
         )
 
     class NativeSheetFinishPayload(BaseModel):
-        kind: str
-        label: str = ""
-        code_challenge: str
-        state: str = ""
+        kind: str = Field(min_length=2, max_length=16)
+        label: str = Field(default="", max_length=80)
+        code_challenge: str = Field(min_length=43, max_length=128)
+        state: str = Field(default="", max_length=128)
 
     class NativeSheetExchangePayload(BaseModel):
-        code: str
-        code_verifier: str
+        code: str = Field(min_length=8, max_length=200)
+        code_verifier: str = Field(min_length=43, max_length=128)
         client: Dict[str, Any]
 
     @router.post("/api/auth/native/sheet/finish")
@@ -990,6 +990,38 @@ def register_auth_routes(app):
         # is not logged out by their own change.
         set_session_cookie(response, user.id, request, db=db)
         return {"user": updated, "signed_out_everywhere_else": True}
+
+    class PasswordSetPayload(BaseModel):
+        new_password: str = Field(min_length=8, max_length=256)
+
+    @router.post("/api/auth/password/set")
+    def set_password(
+        payload: PasswordSetPayload,
+        request: Request,
+        response: Response,
+        user=Depends(get_current_user_dep),
+    ) -> Dict[str, Any]:
+        """Add a password to an account that does not have one yet."""
+        from projectionist.web.auth import require_cookie_session
+
+        user = require_cookie_session(request)
+        enforce_rate_limit(request, bucket="auth_password_change", limit=10, window_seconds=60)
+        db = _db()
+        row = db.get_user(user.id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        stored_hash = row["password_hash"] if "password_hash" in row.keys() else None
+        if stored_hash:
+            raise HTTPException(status_code=400, detail="This account already has a password.")
+        from projectionist.web.passwords import password_rejection
+
+        rejection = password_rejection(payload.new_password)
+        if rejection:
+            raise HTTPException(status_code=400, detail=rejection)
+        updated = db.update_user_password(user.id, _hash_password(payload.new_password))
+        sa.audit(db, sa.PASSWORD_CHANGE, actor_id=user.id, target_id=user.id)
+        set_session_cookie(response, user.id, request, db=db)
+        return {"user": updated, "password_added": True}
 
 
     @router.post("/api/auth/sign-out-everywhere")

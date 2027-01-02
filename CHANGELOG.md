@@ -26,6 +26,8 @@
 
 ### Fixed
 
+- **A film link only fetches playlists and segments.** A guessed token is refused. Live filler keeps the film's own token. The LAN advertisement uses the sign-in port. A Plex-only member can add a password. Saving the date for that ask keeps household sign-in as it was.
+
 - **A public outbound fetch keeps the first address a name resolved to.** A later lookup that returns a different address is refused.
 
 - **Describing a Live channel in a sentence works again.** Most sentences ended in "The curator couldn't find anything in your library for that", because the curator named several shows or collections in one place and all of them were dropped. Each one is used now, still only if it is in your library. A draft can hold up to 24 sources instead of 8, and each goes by its real title.

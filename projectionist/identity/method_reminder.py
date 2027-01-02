@@ -25,11 +25,21 @@ def member_has_another_method(db: Any, user_id: str) -> bool:
     if row is None:
         return True
     password = bool(str(row["password_hash"] or ""))
-    totp = bool(int(row["totp_confirmed"] or 0)) if "totp_confirmed" in row.keys() else False
-    return bool(db.user_has_passkey(user_id) or password or totp)
+    method = str(row["auth_method"] or "") if "auth_method" in row.keys() else ""
+    return bool(db.user_has_passkey(user_id) or password or method == "oidc")
 
 
 def reminder_payload(db: Any, settings: Any, user_id: str) -> dict[str, Any] | None:
+    features = getattr(settings, "features", None)
+    auth = getattr(settings, "auth", None)
+    if not bool(getattr(features, "multi_user_enabled", False)):
+        return None
+    if not bool(getattr(auth, "plex_login_enabled", True)):
+        return None
+    row = db.get_user(user_id)
+    method = str(row["auth_method"] or "") if row is not None and "auth_method" in row.keys() else ""
+    if method and method != "plex":
+        return None
     if member_has_another_method(db, user_id):
         return None
     deadline = parse_deadline(getattr(settings.auth, "plex_method_deadline", "") or "")

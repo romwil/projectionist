@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   changePassword,
+  setPassword,
   getAuthMe,
   linkPlexAccount,
   listLinkedAccounts,
@@ -184,11 +185,17 @@ export default function YouDevicesPage() {
     }
     setChangingPassword(true);
     try {
-      await changePassword(currentPassword, newPassword);
+      if (user?.has_password || user?.auth_method === "local") {
+        await changePassword(currentPassword, newPassword);
+        setPasswordStatus("Password changed. Every other signed-in device was signed out.");
+      } else {
+        await setPassword(newPassword);
+        setUser((current: any) => (current ? { ...current, has_password: true } : current));
+        setPasswordStatus("Password added. You can use it if Plex is turned off.");
+      }
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setPasswordStatus("Password changed. Every other signed-in device was signed out.");
       setPasswordOpen(false);
     } catch (error: unknown) {
       setPasswordError(
@@ -286,7 +293,7 @@ export default function YouDevicesPage() {
   }
 
   const accountReady = Boolean(user);
-  const localPassword = user?.auth_method === "local";
+  const localPassword = user?.auth_method === "local" || Boolean(user?.has_password);
   const needsPassword = !accountReady || localPassword;
 
   async function handleConfirmLinkPlex(event: FormEvent) {
@@ -627,13 +634,13 @@ export default function YouDevicesPage() {
         <KitRow
           title="Password"
           description={
-            localPassword
+            user?.has_password || user?.auth_method === "local"
               ? "Changing it signs out every other device."
-              : "This account signs in with Plex."
+              : "Add a password so you can still sign in if Plex is turned off."
           }
           testId="settings-password"
         >
-          {localPassword ? (
+          {user?.has_password || user?.auth_method === "local" ? (
             <button
               type="button"
               className="ghost"
@@ -643,7 +650,14 @@ export default function YouDevicesPage() {
               Change password
             </button>
           ) : (
-            <span>Not set</span>
+            <button
+              type="button"
+              className="ghost"
+              data-testid="password-add"
+              onClick={() => setPasswordOpen(true)}
+            >
+              Add a password
+            </button>
           )}
         </KitRow>
         {passwordStatus ? (
@@ -670,18 +684,22 @@ export default function YouDevicesPage() {
           data-testid="password-sheet"
         >
           <form className="you-password-sheet-card settings-form" onSubmit={handleChangePassword}>
-            <h2 id="password-sheet-title">Change password</h2>
-            <label>
-              <span>Current password</span>
-              <input
-                type="password"
-                data-testid="current-password-input"
-                value={currentPassword}
-                autoComplete="current-password"
-                onChange={(event) => setCurrentPassword(event.target.value)}
-                required
-              />
-            </label>
+            <h2 id="password-sheet-title">
+              {user?.has_password || user?.auth_method === "local" ? "Change password" : "Add a password"}
+            </h2>
+            {user?.has_password || user?.auth_method === "local" ? (
+              <label>
+                <span>Current password</span>
+                <input
+                  type="password"
+                  data-testid="current-password-input"
+                  value={currentPassword}
+                  autoComplete="current-password"
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  required
+                />
+              </label>
+            ) : null}
             <label>
               <span>New password</span>
               <input

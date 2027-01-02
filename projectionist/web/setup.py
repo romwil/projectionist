@@ -914,6 +914,22 @@ def preserve_require_totp(
         auth["plex_method_deadline"] = str(
             getattr(getattr(existing, "auth", None), "plex_method_deadline", "") or ""
         )
+    existing_auth = getattr(existing, "auth", None)
+    if existing_auth is not None:
+        for name in (
+            "mode",
+            "plex_login_enabled",
+            "oidc_enabled",
+            "local_login_enabled",
+            "oidc_issuer_url",
+            "oidc_client_id",
+            "oidc_redirect_uri",
+            "oidc_provider_name",
+        ):
+            if name not in fields_set:
+                auth[name] = getattr(existing_auth, name)
+        if "oidc_client_secret" not in fields_set:
+            auth["oidc_client_secret"] = getattr(existing_auth, "oidc_client_secret", "")
     merged["auth"] = auth
 
 

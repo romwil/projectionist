@@ -891,6 +891,13 @@ export async function changePassword(currentPassword: string, newPassword: strin
   });
 }
 
+export async function setPassword(newPassword: string) {
+  return api("/auth/password/set", {
+    method: "POST",
+    body: JSON.stringify({ new_password: newPassword }),
+  });
+}
+
 export async function signOutEverywhere() {
   return api("/auth/sign-out-everywhere", { method: "POST" });
 }

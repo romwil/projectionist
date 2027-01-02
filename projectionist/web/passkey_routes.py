@@ -33,6 +33,16 @@ class PasskeyFinishPayload(BaseModel):
     client: Optional[Dict[str, Any]] = None
 
 
+def _refuse_bootstrap_or_disabled(user_id: str, row: Any) -> None:
+    from projectionist.library.db import BOOTSTRAP_OWNER_ID
+    from projectionist.web.auth import _user_is_disabled
+
+    if str(user_id or "") == BOOTSTRAP_OWNER_ID:
+        raise HTTPException(status_code=403, detail="Sign in with a household account first.")
+    if row is None or _user_is_disabled(row):
+        raise HTTPException(status_code=403, detail="This account has been disabled")
+
+
 class RecoveryCheckPayload(BaseModel):
     code: str = Field(min_length=4, max_length=32)
 
@@ -106,6 +116,7 @@ def register_passkey_routes(app) -> None:
         row = _db().get_user(stored["user_id"])
         if row is None:
             raise HTTPException(status_code=401, detail="That passkey didn't match. Try again.")
+        _refuse_bootstrap_or_disabled(str(stored["user_id"]), row)
         user = row_to_current_user(row)
         body: Dict[str, Any] = {"user": user.to_dict(), "authenticated": True}
         native = None
@@ -134,6 +145,7 @@ def register_passkey_routes(app) -> None:
     ) -> Dict[str, Any]:
         if not passkeys_available(_settings()):
             raise HTTPException(status_code=404, detail="Passkeys are not available.")
+        _refuse_bootstrap_or_disabled(user.id, _db().get_user(user.id))
         origin, rp_id = _origin(request, payload.origin)
         with _db().connect() as conn:
             rows = conn.execute(
@@ -159,6 +171,7 @@ def register_passkey_routes(app) -> None:
         request: Request,
         user=Depends(get_current_user_dep),
     ) -> Dict[str, Any]:
+        _refuse_bootstrap_or_disabled(user.id, _db().get_user(user.id))
         try:
             verified = finish_registration(
                 challenge_id=payload.challenge_id,
@@ -184,6 +197,17 @@ def register_passkey_routes(app) -> None:
 
     @router.delete("/api/me/passkeys/{passkey_id}")
     def passkey_delete(passkey_id: str, user=Depends(get_current_user_dep)) -> Dict[str, Any]:
+        settings = _settings()
+        remaining = [row for row in _db().list_passkeys(user.id) if str(row.get("id") or "") != str(passkey_id)]
+        stored = _db().get_user(user.id)
+        has_password = bool(stored and str(stored["password_hash"] or ""))
+        has_totp = bool(stored and int(stored["totp_confirmed"] or 0))
+        plex_off = not bool(getattr(settings.auth, "plex_login_enabled", True))
+        if plex_off and not remaining and not (has_password and has_totp) and str(getattr(user, "auth_method", "") or "") != "oidc":
+            raise HTTPException(
+                status_code=400,
+                detail="Keep a passkey, or a password with a sign-in code, so you can still get in.",
+            )
         if not _db().delete_passkey(user.id, passkey_id):
             raise HTTPException(status_code=404, detail="That passkey is not on this account.")
         return {"ok": True}
@@ -200,8 +224,10 @@ def register_passkey_routes(app) -> None:
             user_id = str(row.get("id") or "")
             stored = _db().get_user(user_id)
             password = bool(stored and str(stored["password_hash"] or ""))
-            totp = bool(stored and int(stored["totp_confirmed"] or 0))
-            if _db().user_has_passkey(user_id) or password or totp:
+            method = str((stored["auth_method"] if stored and "auth_method" in stored.keys() else "") or "")
+            if _db().user_has_passkey(user_id) or password or method == "oidc":
+                continue
+            if method and method != "plex":
                 continue
             members.append(
                 {

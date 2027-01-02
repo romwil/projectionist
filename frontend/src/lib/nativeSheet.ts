@@ -31,6 +31,16 @@ export function nativeSheetTitle(kind: string): string {
   return "Sign in to set up this Mac";
 }
 
+export function nativeSheetSearch(sheet: NativeSheetRequest): string {
+  const params = new URLSearchParams();
+  params.set("native", "1");
+  params.set("kind", sheet.kind);
+  if (sheet.label) params.set("label", sheet.label);
+  params.set("code_challenge", sheet.code_challenge);
+  if (sheet.state) params.set("state", sheet.state);
+  return params.toString();
+}
+
 export function nativeSheetDone(kind: string): string {
   if (kind === "iphone") return "This iPhone is set up. Going back to Projectionist…";
   if (kind === "ipad") return "This iPad is set up. Going back to Projectionist…";

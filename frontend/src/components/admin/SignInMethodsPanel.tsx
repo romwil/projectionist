@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { checkRecoveryCode, getSignInMethods, saveSettings } from "../../api/client";
+import { checkRecoveryCode, getSettings, getSignInMethods, saveSettings } from "../../api/client";
 import { ActionError } from "../states";
 
 type MethodsPayload = {
@@ -65,9 +65,20 @@ export default function SignInMethodsPanel() {
           className="ghost"
           data-testid="plex-method-deadline-save"
           onClick={() => {
-            void saveSettings({ auth: { plex_method_deadline: deadline } }).then(() =>
-              getSignInMethods().then((body) => setMethods(body as MethodsPayload)),
-            );
+            void getSettings()
+              .then((current) =>
+                saveSettings({
+                  ...(current as Record<string, unknown>),
+                  auth: {
+                    ...(((current as { auth?: Record<string, unknown> }).auth || {}) as Record<
+                      string,
+                      unknown
+                    >),
+                    plex_method_deadline: deadline,
+                  },
+                }),
+              )
+              .then(() => getSignInMethods().then((body) => setMethods(body as MethodsPayload)));
           }}
         >
           Save the date
