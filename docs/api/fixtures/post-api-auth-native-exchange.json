@@ -1,0 +1,9 @@
+{
+  "body": {
+    "detail": "That sign-in code is no longer valid."
+  },
+  "content_type": "application/json",
+  "method": "POST",
+  "path": "/api/auth/native/exchange",
+  "status": 401
+}

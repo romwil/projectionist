@@ -4,7 +4,7 @@ People and apps reach the same household through two listeners in one process.
 
 ## User door
 
-The web app stays on port `8788`. Browsers sign in here. A household may put a gate such as Access, a VPN, or forward-auth in front of this door. Native clients open this door only in a system browser sheet, to sign in.
+The web app stays on port `8788`. Browsers sign in here. A household may put a gate such as Access, a VPN, or forward-auth in front of this door. Native clients open this door only in a system browser sheet, to sign in. The sheet returns a one-time code. The app redeems that code. The device key is never in the callback URL.
 
 ## App door
 

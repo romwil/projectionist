@@ -44,6 +44,8 @@ _USER_DOOR_ONLY: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/auth/oidc/authorize"),
         ("GET", "/api/auth/oidc/callback"),
         ("POST", "/api/auth/oidc/exchange"),
+        ("POST", "/api/auth/native/exchange"),
+        ("POST", "/api/auth/native/sheet/finish"),
         ("POST", "/api/auth/owner-code/step"),
         ("GET", "/api/invites/validate"),
         ("POST", "/api/invites/redeem/local"),

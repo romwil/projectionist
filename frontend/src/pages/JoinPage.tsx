@@ -7,6 +7,7 @@ import {
   getCurators,
   getFeatures,
   pollPlexPinLogin,
+  finishNativeSheet,
   redeemInviteLocal,
   startOidcLogin,
   startPlexPinLogin,
@@ -15,7 +16,7 @@ import {
 import BrandLamp from "../components/BrandLamp";
 import KitIcon from "../components/kit/KitIcon";
 import ProjectorIllustration from "../components/brand/ProjectorIllustration";
-import { InlineBusy } from "../components/states";
+import { ActionError, InlineBusy } from "../components/states";
 import { resolveDefaultHome } from "../lib/defaultHome";
 import {
   type JoinStep,
@@ -31,6 +32,7 @@ import {
   resolveInitialCuratorId,
 } from "../lib/joinPage";
 import { resolveAuthMethods } from "../lib/loginScreen";
+import { nativeSheetSearch, readNativeSheet } from "../lib/nativeSheet";
 import { startPlexPinPoll } from "../lib/plexPinPoll";
 import { applyUiTheme, loadStoredUiTheme } from "../lib/uiPrefs";
 
@@ -83,6 +85,7 @@ export default function JoinPage() {
   const [joined, setJoined] = useState<JoinedResult | null>(null);
 
   const [error, setError] = useState("");
+  const [finishError, setFinishError] = useState("");
   const [stepError, setStepError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -309,6 +312,15 @@ export default function JoinPage() {
   }
 
   function handleEnterApp() {
+    const sheet = readNativeSheet(window.location.search);
+    if (sheet) {
+      void finishNativeSheet(sheet)
+        .then((finished) => {
+          window.location.href = String(finished.redirect || "");
+        })
+        .catch((caught) => setFinishError(formatApiError(caught)));
+      return;
+    }
     const flags = features?.features as Record<string, unknown> | undefined;
     const target = resolveDefaultHome({
       defaultPage: joined?.defaultPage,
@@ -827,6 +839,9 @@ export default function JoinPage() {
                   </div>
 
                   <div className="auj-actions">
+                    {finishError ? (
+                      <ActionError message={finishError} testId="join-finish-fail" />
+                    ) : null}
                     <button
                       type="button"
                       className="au-btn au-btn--primary"
@@ -845,7 +860,15 @@ export default function JoinPage() {
           )}
 
           <footer className="au-foot">
-            <Link to="/login">Sign in</Link>
+            <Link
+              to={
+                readNativeSheet(window.location.search)
+                  ? `/login?${nativeSheetSearch(readNativeSheet(window.location.search)!)}`
+                  : "/login"
+              }
+            >
+              Sign in
+            </Link>
             <span aria-hidden="true">·</span>
             <Link to="/privacy">Privacy</Link>
             <span aria-hidden="true">·</span>

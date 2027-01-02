@@ -834,6 +834,89 @@ def register_auth_routes(app):
             request=request,
         )
 
+    class NativeSheetFinishPayload(BaseModel):
+        kind: str = Field(min_length=2, max_length=16)
+        label: str = Field(default="", max_length=80)
+        code_challenge: str = Field(min_length=43, max_length=128)
+        state: str = Field(default="", max_length=128)
+
+    class NativeSheetExchangePayload(BaseModel):
+        code: str = Field(min_length=8, max_length=200)
+        code_verifier: str = Field(min_length=43, max_length=128)
+        client: Dict[str, Any]
+
+    @router.post("/api/auth/native/sheet/finish")
+    def auth_native_sheet_finish(
+        payload: NativeSheetFinishPayload,
+        request: Request,
+        response: Response,
+    ) -> Dict[str, Any]:
+        """Cookie session in the sheet. Returns a one-time code, never the credential."""
+        from projectionist.devices.native_sheet import NativeSheetError, issue_sheet_code
+        from projectionist.web.auth import require_cookie_session
+
+        user = require_cookie_session(request)
+        try:
+            issued = issue_sheet_code(
+                user_id=str(user.id),
+                client={"kind": payload.kind, "label": payload.label},
+                code_challenge=payload.code_challenge,
+                state=payload.state,
+            )
+        except NativeSheetError as error:
+            raise HTTPException(status_code=error.status_code, detail=error.detail) from error
+        except NativeClientError as error:
+            raise HTTPException(status_code=400, detail=error.detail) from error
+        response.headers["Cache-Control"] = "no-store"
+        return {
+            "redirect": issued["redirect"],
+            "expires_in": int(issued["expires_in"]),
+        }
+
+    @router.post("/api/auth/native/exchange")
+    def auth_native_exchange(
+        payload: NativeSheetExchangePayload,
+        request: Request,
+        response: Response,
+    ) -> Dict[str, Any]:
+        """Redeem the sheet's one-time code plus PKCE verifier for a device credential."""
+        from projectionist.devices.native_sheet import NativeSheetError, redeem_sheet_code
+        from projectionist.web.addresses import addresses_payload
+
+        native = _client_or_400(payload.client)
+        if native is None:
+            raise HTTPException(status_code=400, detail="client must be an object with kind and label")
+        enforce_rate_limit(request, bucket="auth_native_exchange", limit=10, window_seconds=60)
+        try:
+            redeemed = redeem_sheet_code(
+                code=payload.code,
+                code_verifier=payload.code_verifier,
+                client=native,
+            )
+        except NativeSheetError as error:
+            raise HTTPException(status_code=error.status_code, detail=error.detail) from error
+        from projectionist.web.auth import row_to_current_user
+
+        row = _db().get_user(redeemed["user_id"])
+        if row is None:
+            raise HTTPException(status_code=401, detail="That sign-in code is no longer valid.")
+        user = row_to_current_user(row)
+        sa.audit(
+            _db(),
+            sa.SIGN_IN,
+            actor_id=user.id,
+            method="sheet",
+            client_kind=native["kind"],
+        )
+        response.headers["Cache-Control"] = "no-store"
+        body = _with_device(
+            {"user": user.to_dict(), "authenticated": True},
+            user_id=user.id,
+            client=native,
+            request=request,
+        )
+        body["household_addresses"] = addresses_payload(request, _settings())
+        return body
 
     @router.post("/api/auth/logout")
     def auth_logout(request: Request, response: Response) -> Dict[str, bool]:
@@ -887,6 +970,38 @@ def register_auth_routes(app):
         # is not logged out by their own change.
         set_session_cookie(response, user.id, request, db=db)
         return {"user": updated, "signed_out_everywhere_else": True}
+
+    class PasswordSetPayload(BaseModel):
+        new_password: str = Field(min_length=8, max_length=256)
+
+    @router.post("/api/auth/password/set")
+    def set_password(
+        payload: PasswordSetPayload,
+        request: Request,
+        response: Response,
+        user=Depends(get_current_user_dep),
+    ) -> Dict[str, Any]:
+        """Add a password to an account that does not have one yet."""
+        from projectionist.web.auth import require_cookie_session
+
+        user = require_cookie_session(request)
+        enforce_rate_limit(request, bucket="auth_password_change", limit=10, window_seconds=60)
+        db = _db()
+        row = db.get_user(user.id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        stored_hash = row["password_hash"] if "password_hash" in row.keys() else None
+        if stored_hash:
+            raise HTTPException(status_code=400, detail="This account already has a password.")
+        from projectionist.web.passwords import password_rejection
+
+        rejection = password_rejection(payload.new_password)
+        if rejection:
+            raise HTTPException(status_code=400, detail=rejection)
+        updated = db.update_user_password(user.id, _hash_password(payload.new_password))
+        sa.audit(db, sa.PASSWORD_CHANGE, actor_id=user.id, target_id=user.id)
+        set_session_cookie(response, user.id, request, db=db)
+        return {"user": updated, "password_added": True}
 
 
     @router.post("/api/auth/sign-out-everywhere")

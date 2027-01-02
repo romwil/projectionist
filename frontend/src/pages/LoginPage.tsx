@@ -6,6 +6,7 @@ import {
   getAuthMe,
   getFeatures,
   beginPasskeyLogin,
+  finishNativeSheet,
   finishPasskeyLogin,
   loginWithLocal,
   pollPlexPinLogin,
@@ -31,6 +32,12 @@ import {
 import { startPlexPinPoll } from "../lib/plexPinPoll";
 import { getOwnerCodeStep, ownerCodeStepFrom, type OwnerCodeStep } from "../api/ownerCode";
 import OwnerCodeStepPanel from "../components/ownerCode/OwnerCodeStep";
+import {
+  nativeSheetDone,
+  nativeSheetSearch,
+  nativeSheetTitle,
+  readNativeSheet,
+} from "../lib/nativeSheet";
 
 const PIN_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -61,6 +68,8 @@ export default function LoginPage() {
 
   const [showInvite, setShowInvite] = useState(false);
   const [inviteValue, setInviteValue] = useState("");
+  const nativeSheet = readNativeSheet(location.search);
+  const [sheetDone, setSheetDone] = useState(false);
   const [inviteError, setInviteError] = useState("");
 
   const [requestName, setRequestName] = useState("");
@@ -135,7 +144,33 @@ export default function LoginPage() {
     }
   }
 
+  async function finishSheetOrGoHome(featuresData: any = features): Promise<void> {
+    const sheet = readNativeSheet(location.search);
+    if (sheet) {
+      const finished = await finishNativeSheet(sheet);
+      setSheetDone(true);
+      window.setTimeout(() => {
+        window.location.href = String(finished.redirect || "");
+      }, 900);
+      return;
+    }
+    const to = await postLoginDestination(featuresData);
+    navigate(to, { replace: true });
+  }
+
   useEffect(() => {
+    if (typeof window !== "undefined" && !readNativeSheet(location.search)) {
+      const stored = window.sessionStorage.getItem("projectionist.native-sheet") || "";
+      if (stored && readNativeSheet(`?${stored}`)) {
+        window.sessionStorage.removeItem("projectionist.native-sheet");
+        const next = new URLSearchParams(stored);
+        new URLSearchParams(location.search).forEach((value, key) => {
+          if (!next.has(key)) next.set(key, value);
+        });
+        navigate(`${location.pathname}?${next.toString()}`, { replace: true });
+        return;
+      }
+    }
     getFeatures()
       .then(async (data) => {
         const me =
@@ -148,7 +183,7 @@ export default function LoginPage() {
           return;
         }
         if (decision === "redirect") {
-          postLoginDestination(data).then((to) => navigate(to, { replace: true }));
+          finishSheetOrGoHome(data).catch((finishError) => setError(formatApiError(finishError)));
           return;
         }
         setFeatures(data);
@@ -216,7 +251,7 @@ export default function LoginPage() {
         pollRef.current = null;
         setWaitingForPlex(false);
         setLoading(false);
-        postLoginDestination().then((to) => navigate(to, { replace: true }));
+        finishSheetOrGoHome().catch((finishError) => setError(formatApiError(finishError)));
       },
       onTimeout: () => {
         stopPinWait();
@@ -248,8 +283,7 @@ export default function LoginPage() {
         return;
       }
       await finishPasskeyLogin(String(began.challenge_id), credentialToJson(assertion));
-      const to = await postLoginDestination();
-      navigate(to, { replace: true });
+      await finishSheetOrGoHome();
     } catch (signInError: unknown) {
       setError(formatApiError(signInError) || "That passkey didn't match. Try again.");
     } finally {
@@ -290,8 +324,7 @@ export default function LoginPage() {
       await loginWithLocal(localUsername.trim(), localPassword, {
         code: signInCode.trim() || undefined,
       });
-      const to = await postLoginDestination();
-      navigate(to, { replace: true });
+      await finishSheetOrGoHome();
     } catch (signInError: unknown) {
       const body = (
         signInError as { body?: { detail?: string; secret?: string; recovery_codes?: string[] } }
@@ -326,6 +359,9 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
+      if (nativeSheet && typeof window !== "undefined") {
+        window.sessionStorage.setItem("projectionist.native-sheet", nativeSheetSearch(nativeSheet));
+      }
       const data = await startOidcLogin();
       if (data?.authorize_url) {
         window.location.href = data.authorize_url;
@@ -348,14 +384,20 @@ export default function LoginPage() {
       return;
     }
     setInviteError("");
-    navigate(`/join?token=${encodeURIComponent(token)}`);
+    const sheetQuery = nativeSheet ? `&${nativeSheetSearch(nativeSheet)}` : "";
+    navigate(`/join?token=${encodeURIComponent(token)}${sheetQuery}`);
   }
 
   if (ownerStep) {
     return (
       <OwnerCodeStepPanel
         step={ownerStep}
-        onDone={() => void postLoginDestination().then((to) => navigate(to, { replace: true }))}
+        onDone={() =>
+          void finishSheetOrGoHome().catch((finishError) => {
+            setOwnerStep(null);
+            setError(formatApiError(finishError));
+          })
+        }
         onLeave={(reason) => {
           setOwnerStep(null);
           setError(reason || "");
@@ -389,6 +431,19 @@ export default function LoginPage() {
     : signInSubtitle(features?.auth_methods, hostname);
   const hostLabel = typeof window !== "undefined" ? window.location.host : "";
   const setupHash = typeof window !== "undefined" && window.location.hash.startsWith("#setup=");
+
+  if (sheetDone && nativeSheet) {
+    return (
+      <div className="au" data-testid="login-page">
+        <main id="main" tabIndex={-1} className="au-r">
+          <div className="au-card native-sheet-done" data-testid="native-sheet-done">
+            <h1 className="au-h">You&apos;re in.</h1>
+            <p className="au-s">{nativeSheetDone(nativeSheet.kind)}</p>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="au" data-testid="login-page">
@@ -425,7 +480,10 @@ export default function LoginPage() {
 
       <main id="main" tabIndex={-1} className="au-r">
         <div className="au-card" data-testid="auth-signin-card">
-          <h1 className="au-h">Sign in</h1>
+          <h1 className="au-h">{nativeSheet ? nativeSheetTitle(nativeSheet.kind) : "Sign in"}</h1>
+          {nativeSheet ? (
+            <p className="au-s">Once. After that it opens straight to Explore.</p>
+          ) : null}
           <AuthHostStrip />
           {featuresLoading ? (
             <p className="au-s">
@@ -641,7 +699,7 @@ export default function LoginPage() {
             OR
           </div>
 
-          {deviceCodeEnabled ? (
+          {deviceCodeEnabled && !nativeSheet ? (
             <Link to="/sign-in/code" className="au-ln" data-testid="sign-in-with-code-link">
               <span className="material-symbols-outlined" aria-hidden="true">
                 devices

@@ -20,6 +20,8 @@
 
 - **You can sign in with a passkey.** The household address is the relying party, never the request Host. Plex stays on until the owner has a passkey, or a password with a sign-in code. Recovery practice checks a code without using it up.
 
+- **A phone or computer app signs in on the household page, then redeems a one-time code.** The device key is never in the callback URL.
+
 ### Fixed
 
 - **A public outbound fetch keeps the first address a name resolved to.** A later lookup that returns a different address is refused.

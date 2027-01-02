@@ -1,4 +1,9 @@
-/* Two-door screens: Add a device, and the owner Network exposure card. */
+/* Two-door screens: Add a device, the owner Network exposure card, and the sign-in sheet. */
+
+.native-sheet-done {
+  text-align: center;
+  padding-top: 48px;
+}
 
 .add-device-backdrop {
   position: fixed;

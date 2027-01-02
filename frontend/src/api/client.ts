@@ -820,6 +820,18 @@ export async function finishPasskeyLogin(challengeId: string, credential: Record
   });
 }
 
+export async function finishNativeSheet(payload: {
+  kind: string;
+  label: string;
+  code_challenge: string;
+  state?: string;
+}) {
+  return api("/auth/native/sheet/finish", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function beginPasskeyRegister() {
   return api("/me/passkeys/begin", { method: "POST", body: JSON.stringify({}) });
 }

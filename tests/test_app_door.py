@@ -164,6 +164,8 @@ class AppDoorListenerTests(unittest.TestCase):
         self.assertEqual(self.door.post("/api/auth/oidc/authorize", json={}).status_code, 404)
         self.assertEqual(self.door.get("/api/auth/oidc/callback").status_code, 404)
         self.assertEqual(self.door.post("/api/auth/oidc/exchange", json={}).status_code, 404)
+        self.assertEqual(self.door.post("/api/auth/native/exchange", json={}).status_code, 404)
+        self.assertEqual(self.door.post("/api/auth/native/sheet/finish", json={}).status_code, 404)
         self.assertEqual(self.door.post("/api/auth/owner-code/step", json={}).status_code, 404)
         self.assertEqual(self.door.get("/api/invites/validate").status_code, 404)
         self.assertEqual(self.door.post("/api/invites/redeem/local", json={}).status_code, 404)

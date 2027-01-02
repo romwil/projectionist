@@ -601,6 +601,34 @@
         "title": "LocalRegisterPayload",
         "type": "object"
       },
+      "NativeSheetExchangePayload": {
+        "properties": {
+          "client": {
+            "additionalProperties": true,
+            "title": "Client",
+            "type": "object"
+          },
+          "code": {
+            "maxLength": 200,
+            "minLength": 8,
+            "title": "Code",
+            "type": "string"
+          },
+          "code_verifier": {
+            "maxLength": 128,
+            "minLength": 43,
+            "title": "Code Verifier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "code_verifier",
+          "client"
+        ],
+        "title": "NativeSheetExchangePayload",
+        "type": "object"
+      },
       "OidcExchangePayload": {
         "properties": {
           "client": {
@@ -1906,6 +1934,51 @@
           }
         },
         "summary": "Patch Auth Me",
+        "tags": [
+          "auth",
+          "client"
+        ]
+      }
+    },
+    "/api/auth/native/exchange": {
+      "post": {
+        "description": "Redeem the sheet's one-time code plus PKCE verifier for a device credential.",
+        "operationId": "auth_native_exchange_api_auth_native_exchange_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NativeSheetExchangePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Native Exchange Api Auth Native Exchange Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Native Exchange",
         "tags": [
           "auth",
           "client"

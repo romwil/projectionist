@@ -40,6 +40,7 @@ CLIENT_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/auth/oidc/authorize"),
         ("GET", "/api/auth/oidc/callback"),
         ("POST", "/api/auth/oidc/exchange"),
+        ("POST", "/api/auth/native/exchange"),
         # Step 2 for an owner (capabilities.owner_code), after a 401 with code_required.
         ("POST", "/api/auth/owner-code/step"),
         ("GET", "/api/invites/validate"),
