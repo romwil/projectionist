@@ -1,6 +1,7 @@
 {
   "body": {
     "addresses": {
+      "app_away": "",
       "away": "",
       "home": ""
     },

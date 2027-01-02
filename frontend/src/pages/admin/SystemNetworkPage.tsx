@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getFeatures, getSettings, patchAntennaSettings, putPublicBaseUrl } from "../../api/client";
+import {
+  getFeatures,
+  getNetworkExposure,
+  getSettings,
+  patchAntennaSettings,
+  putPublicBaseUrl,
+} from "../../api/client";
 import AdminStatusStrip from "../../components/admin/AdminStatusStrip";
 import ProxyInFront from "../../components/settings/ProxyInFront";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
@@ -14,6 +20,7 @@ export default function SystemNetworkPage() {
   const [lanDraft, setLanDraft] = useState("");
   const [allowPublic, setAllowPublic] = useState(false);
   const [status, setStatus] = useState<{ type: string; message: string } | null>(null);
+  const [exposure, setExposure] = useState<Record<string, any> | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -24,6 +31,13 @@ export default function SystemNetworkPage() {
       })
       .catch(() => {
         if (live) setAwayAddress("");
+      });
+    getNetworkExposure()
+      .then((body) => {
+        if (live) setExposure(body as Record<string, any>);
+      })
+      .catch(() => {
+        if (live) setExposure(null);
       });
     getSettings()
       .then((data) => {
@@ -41,6 +55,15 @@ export default function SystemNetworkPage() {
       live = false;
     };
   }, []);
+
+  async function refreshExposure() {
+    try {
+      const body = await getNetworkExposure();
+      setExposure(body as Record<string, any>);
+    } catch {
+      setExposure(null);
+    }
+  }
 
   async function saveLiveOta(patch: Record<string, unknown>, message: string) {
     try {
@@ -72,6 +95,63 @@ export default function SystemNetworkPage() {
         visitors on, and the lobby port.
       </SettingsPageHeader>
       <AdminStatusStrip testId="system-network-status">{line}</AdminStatusStrip>
+      {exposure ? (
+        <div className="network-exposure" data-testid="network-exposure">
+          <section className="olp-card" data-testid="network-exposure-card">
+            <h2>How exposed is this server?</h2>
+            <ul className="network-exposure-list">
+              <li>
+                {exposure.https_from_outside
+                  ? "HTTPS for visitors from outside"
+                  : "HTTP from outside is refused once HTTPS is set"}
+              </li>
+              <li>{exposure.sign_in_on ? "Sign-in is on" : "Sign-in is off"}</li>
+              <li>
+                {exposure.owner_second_step
+                  ? "Owner second step is on"
+                  : "Owner second step is off"}
+              </li>
+              <li>
+                {exposure.mcp_home_network_only
+                  ? "Curator tools stay on the home network"
+                  : "Curator tools can be reached from outside"}
+              </li>
+              <li>
+                {exposure.no_docker_socket ? "No Docker socket" : "A Docker socket is present"}
+              </li>
+              <li>Links to films expire</li>
+              <li>
+                {exposure.web_sign_in_gated
+                  ? "Web sign-in has a gate in front"
+                  : "Couldn’t detect a gate in front"}
+              </li>
+              <li>Libraries are writable</li>
+            </ul>
+          </section>
+          <section className="olp-card" data-testid="network-app-door">
+            <h2>App door</h2>
+            <p>
+              Status: {exposure.app_door?.on ? "on" : "off"}.
+              {exposure.app_door?.on
+                ? " Only the apps, with a device key."
+                : " Waiting for the app-door checks to pass; it turns on after that."}
+            </p>
+            <p>Only the apps, with a device key. No web pages, no sign-in, no cookies.</p>
+            <p>
+              Port <code>{String(exposure.app_door?.port || 8789)}</code>. Not on any tunnel.
+            </p>
+            <p>
+              At home: <code>{exposure.addresses?.home || "not yet"}</code>
+            </p>
+            <p>
+              Away, to sign in: <code>{exposure.addresses?.away || "not yet"}</code>
+            </p>
+            <p>
+              Away, to browse and play: <code>{exposure.addresses?.app_away || "not yet"}</code>
+            </p>
+          </section>
+        </div>
+      ) : null}
       {status ? (
         <p
           className={`status ${status.type === "error" ? "status-error" : ""}`}
@@ -112,6 +192,7 @@ export default function SystemNetworkPage() {
                 try {
                   const saved = await putPublicBaseUrl(awayAddress.trim());
                   setAwayAddress(String(saved?.public_base_url || ""));
+                  await refreshExposure();
                   setStatus({ type: "ok", message: "Saved the away address." });
                 } catch (error) {
                   setStatus({
@@ -130,7 +211,12 @@ export default function SystemNetworkPage() {
           </div>
         </div>
 
-        <ProxyInFront onStatus={setStatus} />
+        <ProxyInFront
+          onStatus={(next) => {
+            setStatus(next);
+            if (next?.type === "ok") void refreshExposure();
+          }}
+        />
 
         <div className="olp-row" data-testid="system-network-lan-cidrs">
           <div className="olp-row-copy">

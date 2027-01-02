@@ -11,7 +11,9 @@ import {
   signOutEverywhere,
   signOutMyBrowser,
   startPlexPinLogin,
+  getFeatures,
 } from "../../api/client";
+import AddDeviceSheet from "../../components/settings/AddDeviceSheet";
 import SettingsPageHeader from "../../components/settings/SettingsPageHeader";
 import SettingsPanel from "../../components/settings/SettingsPanel";
 import KitRow from "../../components/kit/KitRow";
@@ -70,6 +72,8 @@ export default function YouDevicesPage() {
   const [linksBusy, setLinksBusy] = useState(false);
   const [accountError, setAccountError] = useState("");
   const [unlinkBusy, setUnlinkBusy] = useState("");
+  const [addDeviceOpen, setAddDeviceOpen] = useState(false);
+  const [appCanAddDevice, setAppCanAddDevice] = useState(false);
   const linksSeq = useRef(0);
   const accountSeq = useRef(0);
   const [accountBusy, setAccountBusy] = useState(false);
@@ -138,6 +142,9 @@ export default function YouDevicesPage() {
 
   useEffect(() => {
     void loadAccount();
+    getFeatures()
+      .then((features) => setAppCanAddDevice(Number(features?.capabilities?.app_door || 0) >= 1))
+      .catch(() => setAppCanAddDevice(false));
     void loadSignIns();
     void loadLinks();
     void listSendTargets()
@@ -307,6 +314,19 @@ export default function YouDevicesPage() {
       <SettingsPageHeader title="Sign-in & devices" testId="settings-devices-header">
         How you sign in, the browsers that are signed in, Apple TVs, and rooms.
       </SettingsPageHeader>
+      {appCanAddDevice ? (
+        <p>
+          <button
+            type="button"
+            className="primary"
+            data-testid="settings-add-device"
+            onClick={() => setAddDeviceOpen(true)}
+          >
+            Add a device
+          </button>
+        </p>
+      ) : null}
+      {addDeviceOpen ? <AddDeviceSheet onClose={() => setAddDeviceOpen(false)} /> : null}
 
       <SettingsPanel
         title="Linked accounts"

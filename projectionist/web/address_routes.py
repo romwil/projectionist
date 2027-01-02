@@ -6,7 +6,7 @@ import ipaddress
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from projectionist.config_store import Settings, save_settings
@@ -126,6 +126,15 @@ def put_proxy(payload: ProxyPayload, user=Depends(require_role("owner"))) -> dic
         raise HTTPException(status_code=400, detail="Enter the proxy's address.")
     _save_network(proxy_kind=payload.kind, trusted_proxies=addresses)
     return _proxy_state()
+
+
+@router.get("/api/network/exposure")
+def get_exposure(request: Request, user=Depends(require_role("owner"))) -> dict[str, Any]:
+    """How exposed this server is. Owner cookie only."""
+    del user
+    from projectionist.web.exposure import exposure_payload
+
+    return exposure_payload(request, _settings())
 
 
 def register_address_routes(

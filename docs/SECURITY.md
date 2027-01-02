@@ -63,6 +63,7 @@ There is **no** `/api/auth/` prefix leak. Ingress matches **explicit method+path
 | `POST` | `/api/mail/unsubscribe` | RFC 8058 one-click: turns off one program's email for one person; rejected after "Delete my data" or for another person; security-logged |
 | `POST` | `/api/devices/pair/issue` | Apple TV sign-in code. Short code, expiry, pending id. No library data, no device credential. Rate limited |
 | `POST` | `/api/devices/pair/rotate` | New code for a pending id. The previous code dies. Unknown or already claimed: tell the TV to issue again |
+| `POST` | `/api/devices/setup/look` | One-time setup token. Returns the household addresses once. It is not a bearer and cannot mint a cookie. Used or expired: 410 |
 | `GET` | `/api/devices/pair/pending/{id}` | Pattern match, like the Plex PIN poll. Pending, or the device credential **once** after claim. Not a library read |
 | `POST` | `/api/auth/device-code` | Browser code sign-in. Short 6-character code (5-minute TTL) plus a 192-bit poll token. No session or account data. Rate limited |
 | `GET` | `/api/auth/device-code/{poll_token}` | Pattern match. Pending, or sets the browser session cookie **once** after a signed-in member approves the code at `/link`. Unknown, expired, or spent tokens all answer 410 |

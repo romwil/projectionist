@@ -1,0 +1,13 @@
+{
+  "body": {
+    "addresses": {
+      "app_away": "",
+      "away": "",
+      "home": ""
+    }
+  },
+  "content_type": "application/json",
+  "method": "POST",
+  "path": "/api/devices/setup/look",
+  "status": 200
+}

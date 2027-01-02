@@ -306,6 +306,11 @@
   },
   {
     "method": "POST",
+    "path": "/api/devices/setup/look",
+    "file": "post-api-devices-setup-look.json"
+  },
+  {
+    "method": "POST",
     "path": "/api/devices/{device_id}/throw",
     "file": "post-api-devices-device_id-throw.json"
   },

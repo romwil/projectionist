@@ -218,6 +218,14 @@ export async function getFeatures() {
   return api<Features>("/features");
 }
 
+export async function issueDeviceSetup() {
+  return api("/devices/setup", { method: "POST" });
+}
+
+export async function getNetworkExposure() {
+  return api("/network/exposure");
+}
+
 export async function getSetupHandshake() {
   return api("/setup/handshake");
 }
