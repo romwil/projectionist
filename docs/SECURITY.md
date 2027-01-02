@@ -317,6 +317,8 @@ Read against `origin/main` at `d410cccb`. Every front-door gate is already in th
 - **Your devices (SEC-064).** A member sees only their own devices. An owner still sees the household.
 - **Native Play media token (SEC-046).** The session stores a nonce. The playlist token is an HMAC of the session secret over the session id and that nonce, so a restart rebuilds the same URL. The raw token is not kept in SQLite.
 - **Path tokens on the user door (SEC-036a).** Library Play, Live Studio stream, and weather audio and image URLs can carry a path token with the Native Play lifetime. A player that cannot send a bearer fetches those URLs. The web player keeps cookie HLS on the user door. Tokenless library, Live Studio, and weather URLs stay off the app door.
+- **Connect-time DNS pin (SEC-067).** A public outbound fetch pins the first address a hostname resolves to. A later lookup that returns a different address is refused, even when the new address is also public.
+- **Dated lab record (SEC-062).** `docs/security/pentests/2027-01-01-lab/` records the current tree. A skip is never a pass. This run did not test production.
 - **A lost sign-in code (OPS-032).** `python -m projectionist.sign_in_code reset "<name>"` on the server prints a one-time code for one account, good for 15 minutes, and keeps only its hash in the config folder. Signing in with the right password and that code removes the code and its recovery codes, ends every session, writes `sign_in_code_reset` to the security log and starts a new setup. A wrong code counts toward the account lock. No route can make one. Someone who can run it can already read the config folder.
 
 ### The owner's code after Plex or OIDC

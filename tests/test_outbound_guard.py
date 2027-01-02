@@ -162,6 +162,24 @@ class ConnectTimeGuardTests(unittest.TestCase):
         self.assertEqual(_Redirector.hits, ["/hook"])
         self.assertTrue(all(addr[0] != "10.0.0.8" for addr in connects), connects)
 
+    def test_connect_time_pin_refuses_a_changed_public_answer(self) -> None:
+        answers = [
+            [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
+            [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))],
+        ]
+
+        def flipping(host, port, *args, **kwargs):
+            del host, port, args, kwargs
+            return answers.pop(0)
+
+        with patch.object(outbound_guard, "_real_getaddrinfo", flipping):
+            with public_only_outbound():
+                first = socket.getaddrinfo("hooks.example", 443)
+                self.assertEqual(first[0][4][0], "93.184.216.34")
+                with self.assertRaises(OutboundBlocked) as ctx:
+                    socket.getaddrinfo("hooks.example", 443)
+                self.assertIn("changed", str(ctx.exception))
+
 
 @unittest.skipUnless(apprise_available(), "apprise not installed")
 class AppriseSendTests(unittest.TestCase):
