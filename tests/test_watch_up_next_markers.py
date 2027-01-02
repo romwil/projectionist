@@ -38,6 +38,7 @@ from projectionist.library.playback import (
     resolve_playable_item,
     start_playback,
 )
+from tests.playback_helpers import _ensure_playback_secret
 
 
 def _seed_show_with_episodes(db: Database) -> int:
@@ -96,6 +97,7 @@ class WatchMarkersAndNextEpisodeTests(unittest.TestCase):
     def setUp(self) -> None:
         reset_playback_sessions()
         self._tmp = tempfile.TemporaryDirectory()
+        _ensure_playback_secret()
         self.db_path = Path(self._tmp.name) / "test.db"
         self.db = Database(self.db_path)
 

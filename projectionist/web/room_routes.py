@@ -110,6 +110,62 @@ def rooms_list(user=Depends(get_current_user_dep)) -> dict:
     return {"rooms": list_rooms(_db(), user=user, settings=_settings())}
 
 
+class QueuedSendPayload(BaseModel):
+    decision: str = Field(default="", max_length=20)
+    send_id: str = Field(default="", max_length=80)
+
+
+@router.get("/api/sessions/{session_id}/queued-sends")
+def queued_sends(session_id: str, user=Depends(get_current_user_dep)) -> dict:
+    from projectionist.sessions.shared import get_shared_session
+
+    session = get_shared_session(session_id)
+    if session is None or session.owner_id != str(user.id):
+        raise HTTPException(status_code=404, detail="That session is not available.")
+    return {
+        "sends": [
+            {
+                "id": item.get("id"),
+                "kind": item.get("kind"),
+                "sender_name": item.get("sender_name") or "Someone",
+            }
+            for item in session.queued_sends
+        ]
+    }
+
+
+@router.post("/api/sessions/{session_id}/queued-sends")
+def decide_queued_send(
+    session_id: str,
+    payload: QueuedSendPayload,
+    user=Depends(get_current_user_dep),
+) -> dict:
+    from projectionist.sessions.shared import change_title, get_shared_session
+
+    session = get_shared_session(session_id)
+    if session is None or session.owner_id != str(user.id):
+        raise HTTPException(status_code=404, detail="That session is not available.")
+    choice = str(payload.decision or "").strip().lower()
+    send_id = str(payload.send_id or "").strip()
+    match = next((item for item in session.queued_sends if str(item.get("id")) == send_id), None)
+    if match is None and session.queued_sends:
+        match = session.queued_sends[0]
+    if match is None:
+        raise HTTPException(status_code=404, detail="Nothing is waiting.")
+    if choice == "remove":
+        session.queued_sends = [item for item in session.queued_sends if item is not match]
+        return {"status": "removed"}
+    if choice == "keep":
+        return {"status": "kept"}
+    if choice == "switch":
+        rating_key = str(match.get("item_id") or match.get("id") or "")
+        session.queued_sends = [item for item in session.queued_sends if item is not match]
+        if rating_key:
+            change_title(session, rating_key, "")
+        return {"status": "switched", "rating_key": rating_key}
+    raise HTTPException(status_code=400, detail="Keep it for after, switch now, or remove it.")
+
+
 @router.patch("/api/rooms/{room_id}")
 def rooms_rename(
     room_id: str,

@@ -1,0 +1,10 @@
+{
+  "body": {
+    "detail": "Nothing is waiting."
+  },
+  "content_type": "application/json",
+  "example_path": "/api/sessions/00000000-0000-4000-8000-000000000001/queued-sends",
+  "method": "POST",
+  "path": "/api/sessions/{session_id}/queued-sends",
+  "status": 404
+}

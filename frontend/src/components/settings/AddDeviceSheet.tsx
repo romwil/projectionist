@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { renderSVG } from "uqr";
 import { issueDeviceSetup } from "../../api/client";
+import { ActionError } from "../states";
 
 type SetupIssue = {
   token?: string;
@@ -68,7 +69,7 @@ export default function AddDeviceSheet({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <p className="add-device-lede">Set up your phone, a Mac or a TV without typing anything.</p>
-        {error ? <p className="status status-error">{error}</p> : null}
+        {error ? <ActionError message={error} testId="add-device-setup" /> : null}
         <div className="add-device-body">
           {qrSvg ? (
             <div

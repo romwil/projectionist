@@ -46,6 +46,7 @@ from projectionist.library.playback import (
 from projectionist.web.auth import _hash_password
 from projectionist.web.rate_limit import clear_rate_limits
 from projectionist.web.session_tokens import clear_session_secret_cache
+from tests.playback_helpers import _ensure_playback_secret
 
 
 def _query_param(url: str, name: str) -> str:
@@ -194,6 +195,7 @@ class SharedQualityModelTests(unittest.TestCase):
 class PlexQualitySwitchTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmpdir = tempfile.TemporaryDirectory()
+        _ensure_playback_secret()
         self.db = Database(Path(self._tmpdir.name) / "play.db")
         self.db.upsert_library_item(
             {
