@@ -374,7 +374,11 @@ def devices_setup_issue(request: Request, user=Depends(require_cookie_session)) 
 
     settings = load_merged_settings(Path(os.environ.get("DATA_DIR", "/config")))
     addresses = addresses_payload(request, settings)
-    origin = addresses.get("away") or addresses.get("home") or request_origin(request)
+    from projectionist.web.addresses import host_is_reachable_lan
+
+    home = str(addresses.get("home") or "")
+    away = str(addresses.get("away") or "")
+    origin = home if host_is_reachable_lan(home) else (away or home or request_origin(request))
     return _json(
         {
             **issued,

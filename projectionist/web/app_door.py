@@ -222,14 +222,21 @@ class AppDoorMiddleware:
                 )
                 await response(scope, receive, send)
                 return
+        from projectionist.web.auth import _perimeter_rejection_response
+
+        rejected = await _perimeter_rejection_response(request)
+        if rejected is not None:
+            await rejected(scope, receive, send)
+            return
 
         async def send_without_cookie(message: MutableMapping[str, Any]) -> None:
             if message["type"] == "http.response.start":
                 headers = [
                     (key, value)
                     for key, value in (message.get("headers") or ())
-                    if key.lower() != b"set-cookie"
+                    if key.lower() not in {b"set-cookie", b"cache-control"}
                 ]
+                headers.append((b"cache-control", b"private, no-store"))
                 message = {**message, "headers": headers}
             await send(message)
 

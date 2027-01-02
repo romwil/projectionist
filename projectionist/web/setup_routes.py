@@ -321,6 +321,19 @@ def register_setup_routes(app):
                         "sign-in code, to your own account."
                     ),
                 )
+        if existing.auth.passkeys_enabled and not settings.auth.passkeys_enabled:
+            owner_row = _db().get_user(user.id)
+            has_password = bool(owner_row and str(owner_row["password_hash"] or ""))
+            has_totp = bool(owner_row and int(owner_row["totp_confirmed"] or 0))
+            plex_still_on = bool(settings.auth.plex_login_enabled)
+            if not plex_still_on and not (has_password and has_totp):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Keep passkeys on, or add a password with a sign-in code, "
+                        "so you can still get in."
+                    ),
+                )
         if settings.features.multi_user_enabled and not has_usable_session_secret(DATA_DIR):
             raise HTTPException(
                 status_code=400,

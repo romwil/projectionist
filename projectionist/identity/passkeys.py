@@ -96,7 +96,11 @@ def passkeys_available(settings: Any) -> bool:
 
 def _store_challenge(*, kind: str, challenge: bytes, origin: str, rp_id: str, user_id: str = "") -> str:
     token = secrets.token_urlsafe(24)
+    now = time.time()
     with _LOCK:
+        expired = [key for key, row in _CHALLENGES.items() if float(row["expires"]) < now]
+        for key in expired:
+            _CHALLENGES.pop(key, None)
         _CHALLENGES[token] = {
             "kind": kind,
             "challenge": challenge,

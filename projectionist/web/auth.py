@@ -2282,10 +2282,10 @@ def _complete_oidc_login(
     return row_to_current_user_from_dict(user_row)
 
 
-def sign_in_public(settings: Settings) -> Dict[str, Any]:
+def sign_in_public(settings: Settings, request: Optional[Request] = None) -> Dict[str, Any]:
     """Methods a sign-in screen may offer before anyone is signed in."""
     return {
-        "methods": available_auth_methods(settings),
+        "methods": available_auth_methods(settings, request),
         "access_requests_open": bool(
             getattr(settings.features, "access_requests_enabled", True)
         ),
