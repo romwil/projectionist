@@ -2018,6 +2018,14 @@ def live_channels_tune_endpoint(
             status_code=404,
             detail="That channel is not in the lineup.",
         )
+    from projectionist.web.path_tokens import live_token_url
+
+    if isinstance(native_source, dict):
+        native_source = dict(native_source)
+        if not native_source.get("token_stream_url"):
+            stream = str(native_source.get("stream_url") or "")
+            if "/api/live-channels/stream/" in stream or not native_source.get("session_id"):
+                native_source["token_stream_url"] = live_token_url(channel_id)
     return native_source
 
 
@@ -2029,6 +2037,20 @@ def live_channels_stream_master(
 ) -> Response:
     """Auth’d HLS master playlist proxy (session required; no Tunarr LAN leak)."""
     return _live_channels_stream_response(channel_id, "index.m3u8", user=user)
+
+
+@router.get("/api/live-channels/stream/{channel_id}/t/{token}/{path:path}")
+def live_channels_stream_token_path(channel_id: str, token: str, path: str) -> Response:
+    """HLS under a channel. The path token is the credential."""
+    from projectionist.web.path_tokens import token_matches
+
+    if not token_matches("live", str(channel_id or "").strip(), token):
+        raise HTTPException(status_code=404, detail="Not Found")
+    from projectionist.library.playback import token_media_path_allowed
+
+    if path and not token_media_path_allowed(path):
+        raise HTTPException(status_code=404, detail="Not Found")
+    return _live_channels_stream_response(channel_id, path, user=None)
 
 
 @router.get("/api/live-channels/stream/{channel_id}/{path:path}")
@@ -2059,9 +2081,10 @@ def _live_channels_stream_response(
     cid = str(channel_id or "").strip()
     if not cid:
         raise HTTPException(status_code=400, detail="channel_id is required")
-    _refuse_hidden_channel(settings, user, cid)
+    if user is not None:
+        _refuse_hidden_channel(settings, user, cid)
 
-    if youth_gate_active(user):
+    if user is not None and youth_gate_active(user):
         ceiling = resolve_youth_max_rating(settings)
         # Only gate the master/media playlist entry — segment fetches reuse the same
         # session after the viewer passed the program check.

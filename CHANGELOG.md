@@ -8,6 +8,8 @@
 
 - **A device key cannot approve another device or open owner settings.** Approving stays a browser sign-in. A member sees only their own devices. Device hashes use the session secret, so changing that secret signs every device out. Native Play keeps a nonce, not the raw playlist token. A Mac can sign in as a Mac.
 
+- **A player can fetch a film, a Live channel, or weather media from a URL that carries its own token.** Opening the play still needs a signed-in member. The web player keeps the cookie playlist.
+
 ### Fixed
 
 - **Describing a Live channel in a sentence works again.** Most sentences ended in "The curator couldn't find anything in your library for that", because the curator named several shows or collections in one place and all of them were dropped. Each one is used now, still only if it is in your library. A draft can hold up to 24 sources instead of 8, and each goes by its real title.

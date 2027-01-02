@@ -3182,6 +3182,66 @@
         ]
       }
     },
+    "/api/library/playback/{session_id}/t/{token}/{path}": {
+      "get": {
+        "description": "HLS playlist or segment. The path token is the credential.",
+        "operationId": "library_playback_token_path_api_library_playback__session_id__t__token___path__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Library Playback Token Path",
+        "tags": [
+          "client",
+          "library-playback"
+        ]
+      }
+    },
     "/api/library/playback/{session_id}/{path}": {
       "get": {
         "description": "Auth\u2019d HLS media playlist / segment proxy.",
@@ -3997,6 +4057,66 @@
         ]
       }
     },
+    "/api/live-channels/stream/{channel_id}/t/{token}/{path}": {
+      "get": {
+        "description": "HLS under a channel. The path token is the credential.",
+        "operationId": "live_channels_stream_token_path_api_live_channels_stream__channel_id__t__token___path__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "title": "Channel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Live Channels Stream Token Path",
+        "tags": [
+          "client",
+          "live-channels"
+        ]
+      }
+    },
     "/api/live-channels/tune": {
       "post": {
         "description": "Warm a station for Projectionist `/live` at the live edge (no start-over).\n\nChannel leave\u2192rejoin must not shift ``startTime`` / force-align into flex.\nBackground start-over after surfing away was landing Continuity filler while\nthe OSD still showed the mid-episode guide slot.",
@@ -4222,6 +4342,108 @@
           }
         },
         "summary": "Live Weather Image",
+        "tags": [
+          "client",
+          "theater-delight"
+        ]
+      }
+    },
+    "/api/live/weather/t/{token}/audio/{name}": {
+      "get": {
+        "description": "A rendered voiceover. The path token is the credential.",
+        "operationId": "live_weather_audio_token_api_live_weather_t__token__audio__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Live Weather Audio Token",
+        "tags": [
+          "client",
+          "theater-delight"
+        ]
+      }
+    },
+    "/api/live/weather/t/{token}/image/{image_id}": {
+      "get": {
+        "description": "A map frame. The path token is the credential.",
+        "operationId": "live_weather_image_token_api_live_weather_t__token__image__image_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "title": "Image Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Live Weather Image Token",
         "tags": [
           "client",
           "theater-delight"

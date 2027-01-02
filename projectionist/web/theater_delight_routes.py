@@ -243,19 +243,19 @@ def live_weather_channel(user=Depends(get_current_user_dep)):
             "longitude": lon,
             "location_source": "profile",
         }
-    return weather_channel_payload(
+    payload = weather_channel_payload(
         service=_weather_service(),
         settings=settings,
         muzak_folder=str(getattr(settings.tunarr, "muzak_folder", "") or ""),
         viewer_youth=bool(getattr(user, "is_youth", False)),
         **kwargs,
     )
+    from projectionist.web.path_tokens import rewrite_weather_urls, weather_token_for
+
+    return rewrite_weather_urls(payload, weather_token_for(str(getattr(user, "id", "") or "")))
 
 
-@router.get("/api/live/weather/audio/{name}")
-def live_weather_audio(name: str, user=Depends(get_current_user_dep)):
-    """A rendered voiceover. Shared by every viewer of that script."""
-    _ = user
+def _weather_audio_response(name: str):
     digest = name[:-5] if name.endswith(".opus") else ""
     path = _weather_service().tts.audio_path(digest)
     if path is None:
@@ -263,14 +263,47 @@ def live_weather_audio(name: str, user=Depends(get_current_user_dep)):
     return FileResponse(path, media_type="audio/ogg", headers={"Cache-Control": "private, max-age=86400"})
 
 
-@router.get("/api/live/weather/image/{image_id}")
-def live_weather_image(image_id: str, user=Depends(get_current_user_dep)):
-    """A radar, satellite, or webcam image the server fetched (viewers never call map hosts)."""
-    _ = user
+def _weather_image_response(image_id: str):
     stored = _weather_service().images.get(image_id)
     if stored is None:
         raise HTTPException(status_code=404, detail="That map frame has expired.")
     return FileResponse(stored.path, media_type=stored.content_type, headers={"Cache-Control": "private, max-age=600"})
+
+
+@router.get("/api/live/weather/t/{token}/audio/{name}")
+def live_weather_audio_token(token: str, name: str):
+    """A rendered voiceover. The path token is the credential."""
+    if not _weather_token_ok(token):
+        raise HTTPException(status_code=404, detail="Not Found")
+    return _weather_audio_response(name)
+
+
+@router.get("/api/live/weather/t/{token}/image/{image_id}")
+def live_weather_image_token(token: str, image_id: str):
+    """A map frame. The path token is the credential."""
+    if not _weather_token_ok(token):
+        raise HTTPException(status_code=404, detail="Not Found")
+    return _weather_image_response(image_id)
+
+
+def _weather_token_ok(token: str) -> bool:
+    from projectionist.web.path_tokens import weather_token_matches
+
+    return weather_token_matches(token)
+
+
+@router.get("/api/live/weather/audio/{name}")
+def live_weather_audio(name: str, user=Depends(get_current_user_dep)):
+    """A rendered voiceover. Shared by every viewer of that script."""
+    _ = user
+    return _weather_audio_response(name)
+
+
+@router.get("/api/live/weather/image/{image_id}")
+def live_weather_image(image_id: str, user=Depends(get_current_user_dep)):
+    """A radar, satellite, or webcam image the server fetched (viewers never call map hosts)."""
+    _ = user
+    return _weather_image_response(image_id)
 
 
 class WeatherNarrationPayload(BaseModel):

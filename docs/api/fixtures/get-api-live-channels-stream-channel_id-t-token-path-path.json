@@ -1,0 +1,10 @@
+{
+  "body": {
+    "detail": "Not Found"
+  },
+  "content_type": "application/json",
+  "example_path": "/api/live-channels/stream/station-a/t/path-fixture-token/index.m3u8",
+  "method": "GET",
+  "path": "/api/live-channels/stream/{channel_id}/t/{token}/{path:path}",
+  "status": 404
+}

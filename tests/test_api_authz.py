@@ -491,6 +491,22 @@ class ApiAuthzTests(unittest.TestCase):
                 "/api/library/playback/11111111-1111-1111-1111-111111111111/quality",
             )
         )
+        self.assertTrue(
+            is_public_handshake(
+                "GET",
+                "/api/library/playback/11111111-1111-1111-1111-111111111111/t/tok/index.m3u8",
+            )
+        )
+        self.assertFalse(
+            is_public_handshake(
+                "GET",
+                "/api/library/playback/11111111-1111-1111-1111-111111111111/index.m3u8",
+            )
+        )
+        self.assertTrue(
+            is_public_handshake("GET", "/api/live/weather/t/tok/audio/" + "a" * 32 + ".opus")
+        )
+        self.assertFalse(is_public_handshake("GET", "/api/live/weather/audio/" + "a" * 32 + ".opus"))
         self.assertFalse(is_public_handshake("POST", "/api/devices/pair/claim"))
         self.assertFalse(is_public_handshake("GET", "/api/devices"))
         self.assertFalse(is_public_handshake("GET", "/api/auth/me"))

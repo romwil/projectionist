@@ -902,17 +902,19 @@ def _pad_source(
                 logger.warning("flex filler playback failed for %s: %s", filler_key, error)
                 payload = None
             if isinstance(payload, Mapping) and str(payload.get("stream_url") or "").strip():
-                base.update(
-                    {
-                        "stream_url": str(payload.get("stream_url") or ""),
-                        "rating_key": filler_key,
-                        "session_id": str(payload.get("session_id") or ""),
-                        "offset_ms": 0,
-                        "duration_ms": payload.get("duration_ms"),
-                        "playback_kind": "hls",
-                        "filler": True,
-                    }
-                )
+                filled = {
+                    "stream_url": str(payload.get("stream_url") or ""),
+                    "rating_key": filler_key,
+                    "session_id": str(payload.get("session_id") or ""),
+                    "offset_ms": 0,
+                    "duration_ms": payload.get("duration_ms"),
+                    "playback_kind": "hls",
+                    "filler": True,
+                }
+                token_stream_url = str(payload.get("token_stream_url") or "")
+                if token_stream_url:
+                    filled["token_stream_url"] = token_stream_url
+                base.update(filled)
                 return base
     base.update(
         {
@@ -1075,6 +1077,7 @@ def play_source_for_channel(
         offset_ms=elapsed_ms,
     )
     stream_url = str(payload.get("stream_url") or "")
+    token_stream_url = str(payload.get("token_stream_url") or payload.get("master_url") or "")
     base.update(
         {
             "stream_url": stream_url,
@@ -1084,6 +1087,8 @@ def play_source_for_channel(
             "duration_ms": payload.get("duration_ms"),
         }
     )
+    if token_stream_url:
+        base["token_stream_url"] = token_stream_url
     return base
 
 

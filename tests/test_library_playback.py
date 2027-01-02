@@ -535,6 +535,9 @@ class YouthAndProgressTests(unittest.TestCase):
 class PlaybackStartMockTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmpdir = tempfile.TemporaryDirectory()
+        os.environ["DATA_DIR"] = self._tmpdir.name
+        os.environ["PROJECTIONIST_SESSION_SECRET"] = "test-playback-start-secret"
+        clear_session_secret_cache()
         self.db = Database(Path(self._tmpdir.name) / "play.db")
         self.db.upsert_library_item(
             {
@@ -550,6 +553,9 @@ class PlaybackStartMockTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         reset_playback_sessions()
+        clear_session_secret_cache()
+        os.environ.pop("DATA_DIR", None)
+        os.environ.pop("PROJECTIONIST_SESSION_SECRET", None)
         self._tmpdir.cleanup()
 
     def test_an_hdr_title_is_not_tone_mapped_without_a_hardware_transcoder(self) -> None:

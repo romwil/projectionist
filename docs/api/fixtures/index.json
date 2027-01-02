@@ -81,6 +81,11 @@
   },
   {
     "method": "GET",
+    "path": "/api/library/playback/{session_id}/t/{token}/{path:path}",
+    "file": "get-api-library-playback-session_id-t-token-path-path.json"
+  },
+  {
+    "method": "GET",
     "path": "/api/library/playback/{session_id}/{path:path}",
     "file": "get-api-library-playback-session_id-path-path.json"
   },
@@ -101,6 +106,11 @@
   },
   {
     "method": "GET",
+    "path": "/api/live-channels/stream/{channel_id}/t/{token}/{path:path}",
+    "file": "get-api-live-channels-stream-channel_id-t-token-path-path.json"
+  },
+  {
+    "method": "GET",
     "path": "/api/live/sources",
     "file": "get-api-live-sources.json"
   },
@@ -118,6 +128,16 @@
     "method": "GET",
     "path": "/api/live/weather/image/{image_id}",
     "file": "get-api-live-weather-image-image_id.json"
+  },
+  {
+    "method": "GET",
+    "path": "/api/live/weather/t/{token}/audio/{name}",
+    "file": "get-api-live-weather-t-token-audio-name.json"
+  },
+  {
+    "method": "GET",
+    "path": "/api/live/weather/t/{token}/image/{image_id}",
+    "file": "get-api-live-weather-t-token-image-image_id.json"
   },
   {
     "method": "GET",

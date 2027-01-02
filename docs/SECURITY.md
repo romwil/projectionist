@@ -71,6 +71,9 @@ There is **no** `/api/auth/` prefix leak. Ingress matches **explicit method+path
 | `DELETE` | `/api/auth/owner-code/step` | "Not you?": forget that sign-in |
 | `GET` | `/api/playback/sessions/{id}/{token}/…` | Pattern match. The token in the path is the credential for that session's playlist and segments. Opening the session, progress, and stop still need a member credential. A missing or wrong token is **404**, not a library listing |
 | `GET` | `/api/live-ota/streams/{stream}/{token}/…` | Pattern match (`LIVE_OTA_STREAM_MEDIA_PATH`). Per-viewer path token for Live Antenna playlists and segments; tuning and leaving still need a signed-in member session |
+| `GET` | `/api/library/playback/{session}/t/{token}/…` | Pattern match (`LIBRARY_PLAYBACK_TOKEN_PATH`). Path token for a library Play playlist and segments. Opening the session still needs a member credential. Cookie HLS on the user door stays. A missing or wrong token is **404** |
+| `GET` | `/api/live-channels/stream/{channel}/t/{token}/…` | Pattern match (`LIVE_CHANNELS_TOKEN_PATH`). Path token for a Live Studio stream URL. Tune still needs a member credential. Studio plays that go through a library Play session use that session's token URL |
+| `GET` | `/api/live/weather/t/{token}/audio/{name}` and `…/image/{id}` | Pattern match (`WEATHER_TOKEN_PATH`). Path token for weather voiceovers and map frames. The weather document still needs a member credential. Cookie audio and image URLs stay on the user door |
 
 Not public: `GET /api/auth/me`, `POST /api/auth/local/register`, `GET /api/guest/tour` (404), whole `/api/auth/` prefix, setup wizard endpoints after ACTIVE_MODE (404). `/api/webhooks/*` stays **secret-gated** (S8). `/mcp` stays **API-key-gated** — do not publish MCP on the WAN hostname.
 
@@ -310,6 +313,7 @@ Read against `origin/main` at `d410cccb`. Every front-door gate is already in th
 - **Pair claim throttle (SEC-054).** A wrong guess looks up the code hash, not the pending id, so it cannot lock a waiting device. Claim is limited by address and by the household. Once a code matches, further failures on that pending row may lock it. Wrong, expired, and used stay one sentence each.
 - **Your devices (SEC-064).** A member sees only their own devices. An owner still sees the household.
 - **Native Play media token (SEC-046).** The session stores a nonce. The playlist token is an HMAC of the session secret over the session id and that nonce, so a restart rebuilds the same URL. The raw token is not kept in SQLite.
+- **Path tokens on the user door (SEC-036a).** Library Play, Live Studio stream, and weather audio and image URLs can carry a path token with the Native Play lifetime. A player that cannot send a bearer fetches those URLs. The web player keeps cookie HLS on the user door. Tokenless library, Live Studio, and weather URLs stay off the app door.
 - **A lost sign-in code (OPS-032).** `python -m projectionist.sign_in_code reset "<name>"` on the server prints a one-time code for one account, good for 15 minutes, and keeps only its hash in the config folder. Signing in with the right password and that code removes the code and its recovery codes, ends every session, writes `sign_in_code_reset` to the security log and starts a new setup. A wrong code counts toward the account lock. No route can make one. Someone who can run it can already read the config folder.
 
 ### The owner's code after Plex or OIDC
