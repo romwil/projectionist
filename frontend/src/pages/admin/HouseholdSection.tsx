@@ -222,13 +222,14 @@ export default function HouseholdSection({
                       updateAuthSettings({ plex_login_enabled: enabled });
                       persistSettings({
                         auth: { ...(settings.auth || {}), plex_login_enabled: enabled },
-                      }).catch((error: any) =>
+                      }).catch((error: any) => {
+                        updateAuthSettings({ plex_login_enabled: !enabled });
                         setActionFeedback?.(
                           "multi-user",
                           "error",
                           (error as { message?: string }).message,
-                        ),
-                      );
+                        );
+                      });
                     }}
                   />
                   <span>Allow Sign in with Plex (PIN)</span>

@@ -366,7 +366,10 @@ export default function LoginPage() {
 
   const methods = resolveSignInMethods(features?.auth_methods);
   const featuresLoading = features == null && !error;
-  const passkeyEnabled = methods.includes("passkey");
+  const hostIsIp = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(
+    typeof window !== "undefined" ? window.location.hostname : "",
+  );
+  const passkeyEnabled = methods.includes("passkey") && !hostIsIp;
   const plexEnabled = methods.includes("plex");
   const oidcEnabled = methods.includes("oidc");
   const localEnabled = methods.includes("local");
@@ -387,9 +390,16 @@ export default function LoginPage() {
     ? "Loading sign-in options…"
     : signInSubtitle(features?.auth_methods);
   const hostLabel = typeof window !== "undefined" ? window.location.host : "";
+  const setupHash =
+    typeof window !== "undefined" && window.location.hash.startsWith("#setup=");
 
   return (
     <div className="au" data-testid="login-page">
+      {setupHash ? (
+        <p className="au-s" data-testid="setup-link-note">
+          Open this link in the Projectionist app. It only tells the app where your household is.
+        </p>
+      ) : null}
       <aside className="au-l" aria-label="Projectionist" data-testid="auth-signin-brand">
         <div className={`au-art${error ? " au-art--error" : ""}`}>
           <ProjectorIllustration width={440} auth />
