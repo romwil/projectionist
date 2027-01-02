@@ -2023,7 +2023,9 @@ def live_channels_tune_endpoint(
     if isinstance(native_source, dict):
         native_source = dict(native_source)
         if not native_source.get("token_stream_url"):
-            native_source["token_stream_url"] = live_token_url(channel_id)
+            stream = str(native_source.get("stream_url") or "")
+            if "/api/live-channels/stream/" in stream or not native_source.get("session_id"):
+                native_source["token_stream_url"] = live_token_url(channel_id)
     return native_source
 
 
@@ -2043,6 +2045,10 @@ def live_channels_stream_token_path(channel_id: str, token: str, path: str) -> R
     from projectionist.web.path_tokens import token_matches
 
     if not token_matches("live", str(channel_id or "").strip(), token):
+        raise HTTPException(status_code=404, detail="Not Found")
+    from projectionist.library.playback import token_media_path_allowed
+
+    if path and not token_media_path_allowed(path):
         raise HTTPException(status_code=404, detail="Not Found")
     return _live_channels_stream_response(channel_id, path, user=None)
 

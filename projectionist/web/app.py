@@ -1489,7 +1489,7 @@ def _features_payload(
 
     setup_state = resolve_setup_state(_db(), request)
     if not authenticated:
-        methods = available_auth_methods(settings)
+        methods = available_auth_methods(settings, request)
         public: Dict[str, Any] = {
             "features": {
                 "multi_user_enabled": settings.features.multi_user_enabled,
@@ -1566,7 +1566,7 @@ def _features_payload(
             "local_login_enabled": settings.auth.local_login_enabled,
             "oidc_provider_name": settings.auth.oidc_provider_name or "SSO",
         },
-        "auth_methods": available_auth_methods(settings),
+        "auth_methods": available_auth_methods(settings, request),
         "sign_in": sign_in_public(settings),
         "seerr": {
             "link_on_login": settings.seerr.link_on_login,

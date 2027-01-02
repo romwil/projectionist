@@ -122,6 +122,23 @@ class SetupLinkApiTests(unittest.TestCase):
         me = bare.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
         self.assertEqual(me.status_code, 401)
 
+    def test_setup_look_does_not_rewrite_home(self) -> None:
+        from projectionist.web.addresses import observed_home, remember_home, reset_observed_home
+
+        reset_observed_home()
+        remember_home("http://192.168.1.20:8788")
+        issued = self.client.post("/api/devices/setup")
+        token = issued.json()["token"]
+        bare = TestClient(self.client.app)
+        looked = bare.post(
+            "/api/devices/setup/look",
+            json={"token": token},
+            headers={"Host": "10.0.0.9:8789"},
+        )
+        self.assertEqual(looked.status_code, 200, looked.text)
+        self.assertEqual(observed_home(), "http://192.168.1.20:8788")
+        reset_observed_home()
+
     def test_features_omit_app_away_while_the_listener_is_off(self) -> None:
         features = self.client.get("/api/features")
         self.assertEqual(features.status_code, 200, features.text)

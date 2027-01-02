@@ -164,6 +164,7 @@ class CurrentUser:
     weather_lat: Optional[float] = None
     weather_lon: Optional[float] = None
     auth_method: str = "plex"
+    has_password: bool = False
     default_page: str = "explore"
     play_through_just_for_me: bool = False
     playback: Optional[Dict[str, Any]] = None
@@ -196,6 +197,7 @@ class CurrentUser:
             "weather_lat": self.weather_lat,
             "weather_lon": self.weather_lon,
             "auth_method": self.auth_method,
+            "has_password": bool(self.has_password),
             "default_page": self.default_page,
             "play_through_just_for_me": self.play_through_just_for_me,
             "playback": (
@@ -268,6 +270,7 @@ def row_to_current_user(row) -> CurrentUser:
     auth_method = "plex"
     if "auth_method" in keys and row["auth_method"] is not None:
         auth_method = str(row["auth_method"])
+    has_password = bool(str(row["password_hash"] or "")) if "password_hash" in keys else False
     # EXP-013: Explore is home; legacy "auto" surfaces as explore.
     default_page = "explore"
     if "default_page" in keys and row["default_page"] is not None:
@@ -294,6 +297,7 @@ def row_to_current_user(row) -> CurrentUser:
         email=str(row["email"]) if row["email"] is not None else None,
         plex_user_id=str(row["plex_user_id"]) if row["plex_user_id"] is not None else None,
         auth_method=auth_method,
+        has_password=has_password,
         default_page=default_page,
         seerr_user_id=int(row["seerr_user_id"]) if row["seerr_user_id"] is not None else None,
         avatar_url=resolve_avatar_url(user_id, avatar_url),
@@ -1566,6 +1570,8 @@ def authenticate_plex_user(
         avatar_url=resolved_avatar,
         is_youth=bool(user_row.get("is_youth", False)),
         default_persona_id=user_row.get("default_persona_id"),
+        auth_method=str(user_row.get("auth_method") or "plex"),
+        has_password=bool(str(user_row.get("password_hash") or "")),
     )
 
 
@@ -1902,6 +1908,7 @@ def row_to_current_user_from_dict(d: dict) -> CurrentUser:
         weather_lat=d.get("weather_lat"),
         weather_lon=d.get("weather_lon"),
         auth_method=str(d.get("auth_method") or "plex"),
+        has_password=bool(str(d.get("password_hash") or "") or d.get("has_password")),
         default_page=(
             "chat"
             if str(d.get("default_page") or "").strip().lower() == "chat"
@@ -2285,13 +2292,26 @@ def sign_in_public(settings: Settings) -> Dict[str, Any]:
     }
 
 
-def available_auth_methods(settings: Settings) -> List[str]:
+def available_auth_methods(settings: Settings, request: Optional[Request] = None) -> List[str]:
     """Return the list of configured auth methods for the features endpoint."""
     methods: List[str] = []
     from projectionist.identity.passkeys import passkeys_available
 
     if passkeys_available(settings):
-        methods.append("passkey")
+        host = ""
+        if request is not None:
+            host = str(getattr(request.url, "hostname", "") or "")
+        offer = True
+        if host:
+            import ipaddress
+
+            try:
+                ipaddress.ip_address(host)
+                offer = False
+            except ValueError:
+                offer = True
+        if offer:
+            methods.append("passkey")
     if settings.auth.plex_login_enabled:
         methods.append("plex")
     if settings.auth.local_login_enabled:
