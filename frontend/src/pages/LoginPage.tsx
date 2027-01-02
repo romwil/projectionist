@@ -32,7 +32,7 @@ import {
 import { startPlexPinPoll } from "../lib/plexPinPoll";
 import { getOwnerCodeStep, ownerCodeStepFrom, type OwnerCodeStep } from "../api/ownerCode";
 import OwnerCodeStepPanel from "../components/ownerCode/OwnerCodeStep";
-import { nativeSheetDone, nativeSheetTitle, readNativeSheet } from "../lib/nativeSheet";
+import { nativeSheetDone, nativeSheetSearch, nativeSheetTitle, readNativeSheet } from "../lib/nativeSheet";
 
 const PIN_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -364,7 +364,8 @@ export default function LoginPage() {
       return;
     }
     setInviteError("");
-    navigate(`/join?token=${encodeURIComponent(token)}`);
+    const sheetQuery = nativeSheet ? `&${nativeSheetSearch(nativeSheet)}` : "";
+    navigate(`/join?token=${encodeURIComponent(token)}${sheetQuery}`);
   }
 
   if (ownerStep) {
@@ -678,7 +679,7 @@ export default function LoginPage() {
             OR
           </div>
 
-          {deviceCodeEnabled ? (
+          {deviceCodeEnabled && !nativeSheet ? (
             <Link to="/sign-in/code" className="au-ln" data-testid="sign-in-with-code-link">
               <span className="material-symbols-outlined" aria-hidden="true">
                 devices

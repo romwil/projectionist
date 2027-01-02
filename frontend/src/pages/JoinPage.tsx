@@ -85,6 +85,7 @@ export default function JoinPage() {
   const [joined, setJoined] = useState<JoinedResult | null>(null);
 
   const [error, setError] = useState("");
+  const [finishError, setFinishError] = useState("");
   const [stepError, setStepError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -317,7 +318,7 @@ export default function JoinPage() {
         .then((finished) => {
           window.location.href = String(finished.redirect || "");
         })
-        .catch((finishError) => setError(formatApiError(finishError)));
+        .catch((caught) => setFinishError(formatApiError(caught)));
       return;
     }
     const flags = features?.features as Record<string, unknown> | undefined;
@@ -838,6 +839,11 @@ export default function JoinPage() {
                   </div>
 
                   <div className="auj-actions">
+                    {finishError ? (
+                      <p className="au-s" data-testid="join-finish-error">
+                        {finishError}
+                      </p>
+                    ) : null}
                     <button
                       type="button"
                       className="au-btn au-btn--primary"

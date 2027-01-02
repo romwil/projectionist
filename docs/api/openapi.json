@@ -609,10 +609,14 @@
             "type": "object"
           },
           "code": {
+            "maxLength": 200,
+            "minLength": 8,
             "title": "Code",
             "type": "string"
           },
           "code_verifier": {
+            "maxLength": 128,
+            "minLength": 43,
             "title": "Code Verifier",
             "type": "string"
           }
