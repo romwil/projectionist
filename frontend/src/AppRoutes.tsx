@@ -29,6 +29,7 @@ const MyDataPage = lazyPage(() => import("./pages/settings/MyDataPage"));
 const YouDevicesPage = lazyPage(() => import("./pages/settings/YouDevicesPage"));
 const RemotePhonePage = lazyPage(() => import("./pages/RemotePhonePage"));
 const SessionRemotePage = lazyPage(() => import("./pages/SessionRemotePage"));
+const WatchTogetherHostPage = lazyPage(() => import("./pages/WatchTogetherHostPage"));
 const LivePage = lazyPage(() => import("./pages/LivePage"));
 const LiveWatchPage = lazyPage(() => import("./pages/LiveWatchPage"));
 const LibraryWatchPage = lazyPage(() => import("./pages/LibraryWatchPage"));
@@ -156,6 +157,7 @@ export default function AppRoutes() {
       <Route path="/remote" element={<RemotePhonePage />} />
       <Route path="/rooms/:roomId/remote" element={<RemotePhonePage />} />
       <Route path="/remote/:sessionId" element={<SessionRemotePage />} />
+      <Route path="/watch-together/:sessionId" element={<WatchTogetherHostPage />} />
       <Route path="/title/episode/:ratingKey" element={<EpisodeDetailPage />} />
       <Route path="/library" element={<LibraryHubPage />} />
       <Route path="/library/saved" element={<LibraryPage />} />

@@ -447,6 +447,54 @@ def _linked_accounts(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> N
                 )
 
 
+def _screens_and_rooms(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
+    """Send consent, intent expiry, and a browser tab that can host a room."""
+    del db
+    devices = {str(row[1]) for row in conn.execute("PRAGMA table_info(paired_devices)")}
+    if "receive_sends" not in devices:
+        conn.execute(
+            "ALTER TABLE paired_devices ADD COLUMN receive_sends INTEGER NOT NULL DEFAULT 0"
+        )
+    if "shared_screen" not in devices:
+        conn.execute(
+            "ALTER TABLE paired_devices ADD COLUMN shared_screen INTEGER NOT NULL DEFAULT 0"
+        )
+        # TVs already in the house were set up as shared screens. Kind alone
+        # does not make a later device shared.
+        conn.execute("UPDATE paired_devices SET shared_screen = 1 WHERE kind = 'tv'")
+    intents = {str(row[1]) for row in conn.execute("PRAGMA table_info(device_throw_intents)")}
+    if "expires_at" not in intents:
+        conn.execute("ALTER TABLE device_throw_intents ADD COLUMN expires_at REAL")
+    if "sender_id" not in intents:
+        conn.execute("ALTER TABLE device_throw_intents ADD COLUMN sender_id TEXT")
+    if "needs_accept" not in intents:
+        conn.execute(
+            "ALTER TABLE device_throw_intents ADD COLUMN needs_accept INTEGER NOT NULL DEFAULT 0"
+        )
+    if "accepted_at" not in intents:
+        conn.execute("ALTER TABLE device_throw_intents ADD COLUMN accepted_at REAL")
+    if "held_for_youth" not in intents:
+        conn.execute(
+            "ALTER TABLE device_throw_intents ADD COLUMN held_for_youth INTEGER NOT NULL DEFAULT 0"
+        )
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS browser_tab_screens (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            session_jti TEXT NOT NULL,
+            label TEXT NOT NULL DEFAULT 'This browser',
+            created_at REAL NOT NULL,
+            last_heartbeat_at REAL NOT NULL,
+            ended_at REAL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_browser_tab_screens_user
+            ON browser_tab_screens(user_id, ended_at);
+        """
+    )
+
+
 def _credential_hardening(db: "SchemaMigrationsMixin", conn: sqlite3.Connection) -> None:
     """Store the kind of a pairing code, lock a matching code after failures, and
     remember when a device last asked (SEC-048, SEC-054, SEC-064)."""
@@ -1849,7 +1897,8 @@ def _build_migrations() -> List[Migration]:
         (114, "notification_kinds", _notification_kinds),
         (115, "credential_hardening", _credential_hardening),
         (116, "linked_accounts", _linked_accounts),
-        (117, "passkeys", _passkeys),
+        (117, "screens_and_rooms", _screens_and_rooms),
+        (118, "passkeys", _passkeys),
     ]
 
 

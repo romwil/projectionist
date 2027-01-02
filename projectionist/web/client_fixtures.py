@@ -642,6 +642,41 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 recorded["GET /api/devices/pair/pending/{pending_id}"]["body"]["credential"]
             )
             bearer = {"Authorization": f"Bearer {credential}"}
+            keep("GET", "/api/devices/send-targets", client.get("/api/devices/send-targets"))
+            thrown = client.post(
+                f"/api/devices/{device_id}/throw",
+                json={
+                    "kind": "title",
+                    "media_type": "movie",
+                    "item_id": "movie-1",
+                    "id_type": "rating_key",
+                },
+            )
+            keep(
+                "POST",
+                "/api/devices/{device_id}/throw",
+                thrown,
+                example_path=f"/api/devices/{device_id}/throw",
+            )
+            keep(
+                "POST",
+                "/api/devices/me/receive-sends",
+                client.post(
+                    "/api/devices/me/receive-sends",
+                    headers=bearer,
+                    json={"allowed": True},
+                ),
+            )
+            keep(
+                "POST",
+                "/api/devices/me/intent/accept",
+                client.post("/api/devices/me/intent/accept", headers=bearer),
+            )
+            keep(
+                "GET",
+                "/api/devices/me/intent",
+                client.get("/api/devices/me/intent", headers=bearer),
+            )
             client.post(
                 f"/api/devices/{device_id}/throw",
                 json={
@@ -652,9 +687,52 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
                 },
             )
             keep(
-                "GET",
-                "/api/devices/me/intent",
-                client.get("/api/devices/me/intent", headers=bearer),
+                "POST",
+                "/api/devices/me/intent/play",
+                client.post("/api/devices/me/intent/play", headers=bearer),
+            )
+            client.post(
+                f"/api/devices/{device_id}/throw",
+                json={
+                    "kind": "title",
+                    "media_type": "movie",
+                    "item_id": "movie-1",
+                    "id_type": "rating_key",
+                },
+            )
+            keep(
+                "POST",
+                "/api/devices/me/intent/later",
+                client.post("/api/devices/me/intent/later", headers=bearer),
+            )
+            client.post(
+                f"/api/devices/{device_id}/throw",
+                json={
+                    "kind": "title",
+                    "media_type": "movie",
+                    "item_id": "movie-1",
+                    "id_type": "rating_key",
+                },
+            )
+            keep(
+                "POST",
+                "/api/devices/me/intent/decline",
+                client.post("/api/devices/me/intent/decline", headers=bearer),
+            )
+            opened_tab = client.post("/api/screens/tabs", json={"label": "This browser"})
+            keep("POST", "/api/screens/tabs", opened_tab)
+            tab_id = str(opened_tab.json().get("id") or "")
+            keep(
+                "POST",
+                "/api/screens/tabs/{tab_id}/heartbeat",
+                client.post(f"/api/screens/tabs/{tab_id}/heartbeat"),
+                example_path=f"/api/screens/tabs/{tab_id}/heartbeat",
+            )
+            keep(
+                "DELETE",
+                "/api/screens/tabs/{tab_id}",
+                client.delete(f"/api/screens/tabs/{tab_id}"),
+                example_path=f"/api/screens/tabs/{tab_id}",
             )
             keep("GET", "/api/rooms", client.get("/api/rooms"))
             from projectionist.sessions.shared import reset_shared_sessions
@@ -666,6 +744,21 @@ def collect_client_fixtures() -> dict[str, dict[str, Any]]:
             )
             keep("POST", "/api/sessions", opened)
             shared_id = opened.json()["id"]
+            keep(
+                "GET",
+                "/api/sessions/{session_id}/queued-sends",
+                client.get(f"/api/sessions/{shared_id}/queued-sends"),
+                example_path=f"/api/sessions/{shared_id}/queued-sends",
+            )
+            keep(
+                "POST",
+                "/api/sessions/{session_id}/queued-sends",
+                client.post(
+                    f"/api/sessions/{shared_id}/queued-sends",
+                    json={"decision": "keep", "send_id": "missing"},
+                ),
+                example_path=f"/api/sessions/{shared_id}/queued-sends",
+            )
             keep(
                 "GET",
                 "/api/sessions/{session_id}",

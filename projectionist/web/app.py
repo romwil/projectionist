@@ -208,6 +208,7 @@ from projectionist.web.setup_routes import register_setup_routes
 from projectionist.web.whisper_routes import register_whisper_routes
 from projectionist.web.device_routes import register_device_routes
 from projectionist.web.passkey_routes import register_passkey_routes
+from projectionist.web.screen_routes import register_screen_routes
 from projectionist.web.me_routes import register_me_routes
 from projectionist.web.library_routes import register_library_routes
 from projectionist.web.chat_routes import register_chat_routes
@@ -1738,6 +1739,7 @@ register_rematch_routes(app)
 register_whisper_routes(app)
 register_device_routes(app)
 register_passkey_routes(app)
+register_screen_routes(app)
 register_me_routes(app)
 register_room_routes(app)
 register_shared_session_routes(app)
