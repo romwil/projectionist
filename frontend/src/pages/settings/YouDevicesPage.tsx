@@ -685,7 +685,9 @@ export default function YouDevicesPage() {
         >
           <form className="you-password-sheet-card settings-form" onSubmit={handleChangePassword}>
             <h2 id="password-sheet-title">
-              {user?.has_password || user?.auth_method === "local" ? "Change password" : "Add a password"}
+              {user?.has_password || user?.auth_method === "local"
+                ? "Change password"
+                : "Add a password"}
             </h2>
             {user?.has_password || user?.auth_method === "local" ? (
               <label>
