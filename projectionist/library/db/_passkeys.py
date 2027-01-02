@@ -86,6 +86,25 @@ class PasskeysMixin:
             ).fetchone()
         return row is not None
 
+    def method_reminder_skipped(self, user_id: str) -> bool:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM method_reminder_skip WHERE user_id = ? LIMIT 1",
+                (user_id,),
+            ).fetchone()
+        return row is not None
+
+    def skip_method_reminder(self, user_id: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO method_reminder_skip (user_id, skipped_at)
+                VALUES (?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET skipped_at = excluded.skipped_at
+                """,
+                (user_id, time.time()),
+            )
+
     def _row_to_passkey(self, row: Any, *, secrets: bool = False) -> Dict[str, Any]:
         payload = {
             "id": str(row["id"]),

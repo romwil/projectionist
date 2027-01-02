@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import AppNav, { AppNavToggle } from "../components/AppNav";
+import MethodReminderBanner from "../components/MethodReminderBanner";
 import PrimaryTopbar from "../components/PrimaryTopbar";
 import { useAuthGate } from "../components/UserMenu";
 import { libraryDeleteNoticeFromState } from "../lib/bulkLibraryDelete.js";
@@ -143,6 +144,7 @@ export default function AppShell({
 
   return (
     <div className={rootClass} data-testid={testId || `${shell}-shell`} data-shell={shell}>
+      {authenticated && !isPublicChrome ? <MethodReminderBanner /> : null}
       {usePrimaryToolbar ? (
         <>
           <PrimaryTopbar
@@ -199,7 +201,13 @@ export default function AppShell({
               </div>
             ) : null}
           </div>
-          {actions != null ? (variant === "topbar" ? <div className="app-topbar-actions">{actions}</div> : actions) : null}
+          {actions != null ? (
+            variant === "topbar" ? (
+              <div className="app-topbar-actions">{actions}</div>
+            ) : (
+              actions
+            )
+          ) : null}
         </header>
       ) : null}
 

@@ -866,6 +866,7 @@ class AuthSettingsPayload(BaseModel):
     oidc_enabled: bool = False
     local_login_enabled: bool = False
     passkeys_enabled: bool = True
+    plex_method_deadline: str = ""
     require_totp: bool = False
     oidc_issuer_url: str = ""
     oidc_client_id: str = ""

@@ -903,10 +903,33 @@ def preserve_require_totp(
     }
     auth_payload = getattr(payload, "auth", None)
     fields_set = getattr(auth_payload, "model_fields_set", set()) or set()
-    if "require_totp" in fields_set:
-        return
     auth = dict(merged.get("auth") or {})
-    auth["require_totp"] = bool(getattr(getattr(existing, "auth", None), "require_totp", False))
+    if "require_totp" not in fields_set:
+        auth["require_totp"] = bool(getattr(getattr(existing, "auth", None), "require_totp", False))
+    if "passkeys_enabled" not in fields_set:
+        auth["passkeys_enabled"] = bool(
+            getattr(getattr(existing, "auth", None), "passkeys_enabled", True)
+        )
+    if "plex_method_deadline" not in fields_set:
+        auth["plex_method_deadline"] = str(
+            getattr(getattr(existing, "auth", None), "plex_method_deadline", "") or ""
+        )
+    existing_auth = getattr(existing, "auth", None)
+    if existing_auth is not None:
+        for name in (
+            "mode",
+            "plex_login_enabled",
+            "oidc_enabled",
+            "local_login_enabled",
+            "oidc_issuer_url",
+            "oidc_client_id",
+            "oidc_redirect_uri",
+            "oidc_provider_name",
+        ):
+            if name not in fields_set:
+                auth[name] = getattr(existing_auth, name)
+        if "oidc_client_secret" not in fields_set or not str(auth.get("oidc_client_secret") or "").strip():
+            auth["oidc_client_secret"] = getattr(existing_auth, "oidc_client_secret", "")
     merged["auth"] = auth
 
 
