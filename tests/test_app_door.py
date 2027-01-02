@@ -231,6 +231,17 @@ class AppDoorListenerTests(unittest.TestCase):
         public = TestClient(create_app_door(), client=("8.8.8.8", 12345))
         refused = public.get("/api/health")
         self.assertEqual(refused.status_code, 403, refused.text)
+        spoofed = public.get("/api/health", headers={"X-Forwarded-Proto": "https"})
+        self.assertEqual(spoofed.status_code, 403, spoofed.text)
+
+    def test_oversized_pairing_body_is_413(self) -> None:
+        huge = b'{"kind":"tv","label":"' + (b"a" * 70000) + b'"}'
+        refused = self.door.post(
+            "/api/devices/pair/issue",
+            content=huge,
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(refused.status_code, 413, refused.text)
 
     def test_trusted_connector_https_is_allowed(self) -> None:
         os.environ["PROJECTIONIST_TRUST_PROXY_HEADERS"] = "1"
