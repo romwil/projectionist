@@ -24,9 +24,9 @@ import {
   loginDoorDecision,
   parseInviteInput,
   resolveSafeNextPath,
-  resolveSignInMethods,
   shouldExpandLocalForm,
   signInSubtitle,
+  visibleSignInMethods,
 } from "../lib/loginScreen";
 import { startPlexPinPoll } from "../lib/plexPinPoll";
 import { getOwnerCodeStep, ownerCodeStepFrom, type OwnerCodeStep } from "../api/ownerCode";
@@ -364,17 +364,15 @@ export default function LoginPage() {
     );
   }
 
-  const methods = resolveSignInMethods(features?.auth_methods);
+  const hostname = typeof window !== "undefined" ? window.location.hostname : "";
+  const methods = visibleSignInMethods(features?.auth_methods, hostname);
   const featuresLoading = features == null && !error;
-  const hostIsIp = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(
-    typeof window !== "undefined" ? window.location.hostname : "",
-  );
-  const passkeyEnabled = methods.includes("passkey") && !hostIsIp;
+  const passkeyEnabled = methods.includes("passkey");
   const plexEnabled = methods.includes("plex");
   const oidcEnabled = methods.includes("oidc");
   const localEnabled = methods.includes("local");
   const primaryMethod = methods[0] || "";
-  const localOnly = shouldExpandLocalForm(features?.auth_methods);
+  const localOnly = shouldExpandLocalForm(features?.auth_methods, hostname);
   const localFormVisible = localEnabled && (localOnly || showLocal);
   const oidcProviderName =
     features?.oidc_provider_name || features?.auth?.oidc_provider_name || "SSO";
@@ -388,10 +386,9 @@ export default function LoginPage() {
     features != null && features?.features?.access_requests_enabled !== false;
   const subtitle = featuresLoading
     ? "Loading sign-in options…"
-    : signInSubtitle(features?.auth_methods);
+    : signInSubtitle(features?.auth_methods, hostname);
   const hostLabel = typeof window !== "undefined" ? window.location.host : "";
-  const setupHash =
-    typeof window !== "undefined" && window.location.hash.startsWith("#setup=");
+  const setupHash = typeof window !== "undefined" && window.location.hash.startsWith("#setup=");
 
   return (
     <div className="au" data-testid="login-page">
