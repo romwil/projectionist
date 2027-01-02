@@ -247,14 +247,25 @@ def app_away_address(home: str) -> str:
 
     if not home or not app_door_reachable():
         return ""
-    return _origin_with_port(home, resolve_app_door_port())
+    parts = urlsplit(home)
+    host = parts.hostname or ""
+    if not host:
+        return ""
+    display = f"[{host}]" if ":" in host else host
+    # The app door listens in plain HTTP on the LAN. Do not keep a user-door HTTPS scheme.
+    return f"http://{display}:{resolve_app_door_port()}"
 
 
-def addresses_payload(request: Request | None, settings: Any) -> dict[str, str]:
+def addresses_payload(
+    request: Request | None,
+    settings: Any,
+    *,
+    observe: bool = True,
+) -> dict[str, str]:
     """``home``, ``away``, and ``app_away`` for a signed-in features response."""
     away = stored_public_base_url(settings)
     home = observed_home()
-    if request is not None and peer_may_publish_home(request):
+    if observe and request is not None and peer_may_publish_home(request):
         origin = request_origin(request)
         host = origin.split("://", 1)[1] if "://" in origin else ""
         if origin and host_is_home(host):

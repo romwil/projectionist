@@ -398,7 +398,7 @@ def devices_setup_look(request: Request, payload: SetupLookPayload) -> JSONRespo
     import os
 
     settings = load_merged_settings(Path(os.environ.get("DATA_DIR", "/config")))
-    return _json({"addresses": addresses_payload(request, settings)})
+    return _json({"addresses": addresses_payload(request, settings, observe=False)})
 
 
 @router.get("/api/devices/me/intent")
