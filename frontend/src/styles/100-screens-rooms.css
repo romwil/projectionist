@@ -1,0 +1,69 @@
+/* Play in…, browser-tab host, and send-during-room. Tokens only. */
+
+.play-in-menu {
+  min-width: 16rem;
+}
+
+.play-in-group {
+  margin: 0.35rem 0.5rem 0.15rem;
+  font-size: var(--text-xs, 12px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pj-text2);
+}
+
+.play-in-room {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+}
+
+.play-in-room:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.play-in-hint,
+.play-in-empty {
+  margin: 0;
+  color: var(--pj-text2);
+  font-size: var(--text-sm, 13px);
+}
+
+.play-in-add {
+  margin: 0.35rem 0.5rem;
+}
+
+.watch-host {
+  display: grid;
+  gap: 12px;
+  padding: 16px 0 32px;
+}
+
+.watch-host-actions,
+.watch-host-queue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.watch-host-reconnect {
+  margin: 0;
+  color: var(--pj-text);
+}
+
+.other-screens-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--pj-line, rgba(255, 255, 255, 0.08));
+}
+
+.queued-send-card {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}

@@ -75,6 +75,8 @@ Invite: `GET /api/invites/validate?token=…` stays public. The body is the invi
   "capabilities": {
     "device_pairing": 1,
     "throw": 1,
+    "send_targets": 1,       // Play in… list: shared screens, own devices, opted-in personal
+    "browser_tab_host": 1,   // a signed-in browser tab can host Watch together
     "playback_engine": 0,    // ENG-003 ships → 1
     "preroll_warm_start": 1, // ENG-015 film session during a preroll
     "warmup_screen": 1,      // EXP-018 lines file and session step
@@ -113,7 +115,9 @@ curl -s http://your-host:8788/api/features | python3 -m json.tool
 - `session_object` is `1` when `POST /api/sessions` records an owner, a screen, a position, and a level. Other members cannot read it until they join.
 - `session_join` is `1` when a member can join a room with the screen's code, or ask the starter. A pending request does not include the title. Guests may send transport commands only after the starter allows the remote. They cannot change the level, the room's captions, or end the session. The join code is not on the session object.
 - `youth_join` is `1` when a Youth member must be approved before joining a looser session. Approve sets the room's ceiling and pauses a title above it. The approval is stored for the owner, including on the web. `approvals` is `1`. Apple `push` stays `0` until the relay exists. The web app can get a content-free Web Push.
-- `rooms` is `1` when `GET /api/rooms` lists named screens. The list does not include what is playing. See [shared sessions](SHARED_SESSIONS.md#rooms).
+- `rooms` is `1` when `GET /api/rooms` lists named screens. The list does not include what is playing. Apple TV, Mac, iPad, and a live browser tab can host. An iPhone joins. See [shared sessions](SHARED_SESSIONS.md#rooms).
+- `send_targets` is `1` when `GET /api/devices/send-targets` lists screens this member may send to. `GET /api/devices` stays own-only for members. A personal device is self-only until that member opts in. A send to someone else’s personal device hides the title until they accept. Intents expire after about 10 minutes. A device key cannot send across accounts.
+- `browser_tab_host` is `1` when a signed-in browser tab can host Watch together. The tab id is per tab, kept alive by a heartbeat. Closing the tab ends the room.
 - `household_addresses` is `1` when this server publishes `addresses.home` and `addresses.away` to a signed-in client. The strings are absent before sign-in. Home is the last origin seen from the home network; away is the owner’s public base URL, or empty. Engine playlist and segment URLs stay relative either way. See [shared sessions](SHARED_SESSIONS.md#home-and-away).
 - Library Play start includes `token_stream_url`. That playlist and its segments carry a path token, so a player that cannot send a bearer can fetch them. `stream_url` stays the cookie playlist for the web player. Weather documents keep cookie `audio_url` and image `url`, and add `token_audio_url`, `token_url`, and `media_token`. Live Studio tune includes `token_stream_url` when a play starts.
 - **Honest limit.** A `0` means this server knows the name and does not offer that contract yet. It is not a hint that the feature is about to appear.

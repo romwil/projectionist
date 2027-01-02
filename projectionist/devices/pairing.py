@@ -87,8 +87,8 @@ THROW_UNPAIRED_DETAIL = "That Apple TV is not paired."
 THROW_REVOKED_DETAIL = (
     "That Apple TV was removed. It needs a new code before you can send something to it."
 )
-YOUTH_TITLE_DETAIL = "That title is above this Apple TV's rating limit."
-YOUTH_STATION_DETAIL = "That station is above this Apple TV's rating limit."
+YOUTH_TITLE_DETAIL = "That title cannot play on that screen."
+YOUTH_STATION_DETAIL = "That station cannot play on that screen."
 TITLE_MISSING_DETAIL = "That title is not in the library."
 TITLE_HIDDEN_DETAIL = "Title not available"
 INTENT_NOT_TV_DETAIL = "Sign in from the Apple TV to read what was sent to it."
@@ -738,7 +738,7 @@ def list_devices(db: Any) -> list[Dict[str, Any]]:
         rows = conn.execute(
             """
             SELECT d.id, d.user_id, d.label, d.kind, d.created_at,
-                   d.last_used_at, d.last_from,
+                   d.last_used_at, d.last_from, d.receive_sends,
                    u.display_name, u.role, u.is_youth
             FROM paired_devices d
             LEFT JOIN users u ON u.id = d.user_id
@@ -767,6 +767,9 @@ def list_devices(db: Any) -> list[Dict[str, Any]]:
                 if "last_from" in row.keys()
                 else "unknown",
                 "shared_screen": str(row["kind"] or "tv") == "tv",
+                "receive_sends": bool(int(row["receive_sends"] or 0))
+                if "receive_sends" in row.keys() and row["receive_sends"] is not None
+                else False,
             }
         )
     return devices
@@ -779,7 +782,7 @@ def get_device(db: Any, device_id: str) -> Optional[Dict[str, Any]]:
     with db.connect() as conn:
         row = conn.execute(
             """
-            SELECT id, user_id, label, revoked_at
+            SELECT id, user_id, label, kind, revoked_at
             FROM paired_devices
             WHERE id = ?
             """,
@@ -791,6 +794,7 @@ def get_device(db: Any, device_id: str) -> Optional[Dict[str, Any]]:
         "id": str(row["id"]),
         "user_id": str(row["user_id"] or ""),
         "label": str(row["label"] or DEFAULT_LABEL),
+        "kind": str(row["kind"] or "tv") if "kind" in row.keys() else "tv",
         "revoked": row["revoked_at"] is not None,
     }
 
@@ -864,58 +868,24 @@ def revoke_device(db: Any, device_id: str) -> None:
 
 
 def store_intent(db: Any, device_id: str, *, kind: str, payload: Dict[str, Any]) -> str:
-    intent_id = str(uuid.uuid4())
-    now = _now()
-    body = json.dumps(payload, separators=(",", ":"), sort_keys=True)
+    from projectionist.devices.send import store_intent as store_send_intent
 
-    def _write() -> None:
-        with db.connect() as conn:
-            begin_immediate(conn)
-            conn.execute(
-                """
-                INSERT INTO device_throw_intents (
-                    device_id, intent_id, kind, payload_json, created_at
-                ) VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(device_id) DO UPDATE SET
-                    intent_id = excluded.intent_id,
-                    kind = excluded.kind,
-                    payload_json = excluded.payload_json,
-                    created_at = excluded.created_at
-                """,
-                (device_id, intent_id, kind, body, now),
-            )
-
-    db.run_write(_write, label="device_throw")
-    return intent_id
+    return store_send_intent(db, device_id, kind=kind, payload=payload, sender_id="")
 
 
 def take_intent(db: Any, device_id: str) -> Optional[Dict[str, Any]]:
     """Return the current intent and remove it so the TV navigates once."""
+    from projectionist.devices.send import take_intent as take_send_intent
 
-    def _write() -> Optional[Dict[str, Any]]:
-        with db.connect() as conn:
-            begin_immediate(conn)
-            row = conn.execute(
-                """
-                DELETE FROM device_throw_intents
-                WHERE device_id = ?
-                RETURNING intent_id, kind, payload_json
-                """,
-                (device_id,),
-            ).fetchone()
-            if row is None:
-                return None
-            try:
-                payload = json.loads(str(row["payload_json"] or "{}"))
-            except json.JSONDecodeError:
-                payload = {}
-            if not isinstance(payload, dict):
-                payload = {}
-            intent = {"id": str(row["intent_id"]), "kind": str(row["kind"])}
-            intent.update(payload)
-            return intent
-
-    return db.run_write(_write, label="device_intent_take")
+    intent = take_send_intent(db, device_id)
+    if intent is None:
+        return None
+    intent.pop("expires_at", None)
+    intent.pop("needs_accept", None)
+    intent.pop("held_for_youth", None)
+    intent.pop("sender_id", None)
+    intent.pop("waiting", None)
+    return intent
 
 
 def note_claim_failure(db: Any, code: str) -> None:

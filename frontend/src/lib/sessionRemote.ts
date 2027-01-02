@@ -6,6 +6,79 @@ export type RoomRow = {
   kind: string;
 };
 
+export type SendTarget = {
+  id: string;
+  label: string;
+  kind: string;
+  shared_screen: boolean;
+  own: boolean;
+  group: string;
+  starts_now: boolean;
+  waits_for_play: boolean;
+  is_youth: boolean;
+  above_limit: boolean;
+  needs_accept: boolean;
+};
+
+const KIND_ORDER: Record<string, number> = { tv: 0, mac: 1, iphone: 2, ipad: 3 };
+
+export function sendTargetRows(payload: { targets?: unknown } | null | undefined): SendTarget[] {
+  const rows = Array.isArray(payload?.targets) ? payload.targets : [];
+  const targets: SendTarget[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const item = row as Record<string, unknown>;
+    const id = String(item.id || "").trim();
+    const label = String(item.label || "").trim();
+    if (!id || !label) continue;
+    const kind = String(item.kind || "tv").trim().toLowerCase() || "tv";
+    targets.push({
+      id,
+      label,
+      kind,
+      shared_screen: Boolean(item.shared_screen),
+      own: Boolean(item.own),
+      group: String(item.group || (item.own ? "yours" : "house")),
+      starts_now: Boolean(item.starts_now),
+      waits_for_play: Boolean(item.waits_for_play),
+      is_youth: Boolean(item.is_youth),
+      above_limit: Boolean(item.above_limit),
+      needs_accept: Boolean(item.needs_accept),
+    });
+  }
+  targets.sort((a, b) => {
+    const house = Number(a.group === "yours") - Number(b.group === "yours");
+    if (house) return house;
+    const kind = (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9);
+    if (kind) return kind;
+    return a.label.localeCompare(b.label);
+  });
+  return targets;
+}
+
+export function sendTargetHint(target: SendTarget) {
+  if (target.above_limit) return "above her limit";
+  if (target.starts_now) return "Starts now";
+  return "Press Play there";
+}
+
+export function playInSentSentence(target: SendTarget, status: string, detail: string) {
+  const said = String(detail || "").trim();
+  if (said) return said;
+  if (status === "queued_for_room") return "Sent to the room. It's up next.";
+  if (status === "waiting") return "Asked. Waiting for a yes.";
+  if (target.starts_now) return `Starting in the ${target.label}.`;
+  return "Press Play there when you're ready.";
+}
+
+export function playInFailSentence(message: string) {
+  const text = String(message || "").trim();
+  if (/ran out|expired/i.test(text)) return "That send ran out. Send it again.";
+  if (/removed/i.test(text)) return "That screen was removed.";
+  if (/cannot play|above/i.test(text)) return "That title cannot play on that screen.";
+  return text || "That screen cannot take this send.";
+}
+
 export type SessionClock = {
   position_ms: number;
   server_time_ms: number;

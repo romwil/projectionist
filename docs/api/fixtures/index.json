@@ -1,6 +1,11 @@
 [
   {
     "method": "DELETE",
+    "path": "/api/screens/tabs/{tab_id}",
+    "file": "delete-api-screens-tabs-tab_id.json"
+  },
+  {
+    "method": "DELETE",
     "path": "/api/sessions/{session_id}",
     "file": "delete-api-sessions-session_id.json"
   },
@@ -38,6 +43,11 @@
     "method": "GET",
     "path": "/api/devices/pair/pending/{pending_id}",
     "file": "get-api-devices-pair-pending-pending_id.json"
+  },
+  {
+    "method": "GET",
+    "path": "/api/devices/send-targets",
+    "file": "get-api-devices-send-targets.json"
   },
   {
     "method": "GET",
@@ -206,6 +216,11 @@
   },
   {
     "method": "GET",
+    "path": "/api/sessions/{session_id}/queued-sends",
+    "file": "get-api-sessions-session_id-queued-sends.json"
+  },
+  {
+    "method": "GET",
     "path": "/api/title/{media_type}/{item_id}",
     "file": "get-api-title-media_type-item_id.json"
   },
@@ -256,6 +271,31 @@
   },
   {
     "method": "POST",
+    "path": "/api/devices/me/intent/accept",
+    "file": "post-api-devices-me-intent-accept.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/devices/me/intent/decline",
+    "file": "post-api-devices-me-intent-decline.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/devices/me/intent/later",
+    "file": "post-api-devices-me-intent-later.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/devices/me/intent/play",
+    "file": "post-api-devices-me-intent-play.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/devices/me/receive-sends",
+    "file": "post-api-devices-me-receive-sends.json"
+  },
+  {
+    "method": "POST",
     "path": "/api/devices/pair/issue",
     "file": "post-api-devices-pair-issue.json"
   },
@@ -263,6 +303,11 @@
     "method": "POST",
     "path": "/api/devices/pair/rotate",
     "file": "post-api-devices-pair-rotate.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/devices/{device_id}/throw",
+    "file": "post-api-devices-device_id-throw.json"
   },
   {
     "method": "POST",
@@ -386,6 +431,16 @@
   },
   {
     "method": "POST",
+    "path": "/api/screens/tabs",
+    "file": "post-api-screens-tabs.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/screens/tabs/{tab_id}/heartbeat",
+    "file": "post-api-screens-tabs-tab_id-heartbeat.json"
+  },
+  {
+    "method": "POST",
     "path": "/api/session-approvals/{approval_id}",
     "file": "post-api-session-approvals-approval_id.json"
   },
@@ -403,6 +458,11 @@
     "method": "POST",
     "path": "/api/sessions/{session_id}/join-requests/{request_id}",
     "file": "post-api-sessions-session_id-join-requests-request_id.json"
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/queued-sends",
+    "file": "post-api-sessions-session_id-queued-sends.json"
   },
   {
     "method": "PUT",

@@ -1,11 +1,25 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { trailerPageUrl } from "../../lib/trailerLink";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { getFeatures, listRooms, openSharedSession } from "../../api/client";
+import {
+  getFeatures,
+  listSendTargets,
+  openBrowserTab,
+  openSharedSession,
+  throwToAppleTv,
+} from "../../api/client";
 import { resolveAddCapability } from "../../lib/addActions.js";
 import { peekViewerAutoconfirmsAdds, peekViewerIsYouth } from "../../lib/authGate.js";
 import { canOwnerDeleteLibraryTitle } from "../../lib/bulkLibraryDelete.js";
-import { capabilityOn, openSessionBody, roomRows, type RoomRow } from "../../lib/sessionRemote";
+import {
+  capabilityOn,
+  openSessionBody,
+  playInFailSentence,
+  playInSentSentence,
+  sendTargetHint,
+  sendTargetRows,
+  type SendTarget,
+} from "../../lib/sessionRemote";
 import { canMarkTitleWatched, isTitleWatched } from "../../lib/titleDetailExtras.js";
 import PlayFromStart from "../PlayFromStart";
 import { formatResumeButtonLabel, type TitleResume } from "../../lib/titleDetailNew";
@@ -67,8 +81,10 @@ export default function TitleActions({
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [rooms, setRooms] = useState<RoomRow[]>([]);
+  const [targets, setTargets] = useState<SendTarget[]>([]);
+  const [hostHere, setHostHere] = useState(false);
   const [roomError, setRoomError] = useState("");
+  const [playInStatus, setPlayInStatus] = useState("");
 
   const inLibrary = Boolean(detail?.in_library);
   const mediaType = detail?.media_type === "show" ? "show" : "movie";
@@ -112,23 +128,23 @@ export default function TitleActions({
     Boolean(addCap?.canAdd || addCap?.canRequest) &&
     Boolean(detail?.tmdb_id || detail?.tvdb_id);
 
-  // Fetch household rooms lazily only when the More menu opens
+  // Fetch send targets lazily only when the More menu opens
   useEffect(() => {
     if (!moreOpen || !inLibrary || !playRatingKey) return undefined;
     let cancelled = false;
     getFeatures()
       .then(async (features) => {
-        if (!capabilityOn(features, "rooms") || !capabilityOn(features, "session_object")) {
-          return [];
-        }
-        const payload = await listRooms();
-        return roomRows(payload);
+        const canSend = capabilityOn(features, "send_targets") || capabilityOn(features, "throw");
+        if (!cancelled) setHostHere(capabilityOn(features, "browser_tab_host"));
+        if (!canSend) return [];
+        const payload = await listSendTargets(playRatingKey);
+        return sendTargetRows(payload);
       })
       .then((rows) => {
-        if (!cancelled) setRooms(rows);
+        if (!cancelled) setTargets(rows);
       })
       .catch(() => {
-        if (!cancelled) setRooms([]);
+        if (!cancelled) setTargets([]);
       });
     return () => {
       cancelled = true;
@@ -188,17 +204,44 @@ export default function TitleActions({
     }
   }
 
-  async function handlePlayInRoom(room: RoomRow) {
+  async function handlePlayIn(target: SendTarget) {
+    if (target.above_limit) return;
     setRoomError("");
+    setPlayInStatus("");
     try {
-      const session = await openSharedSession(openSessionBody(room.id, playRatingKey));
+      const result = (await throwToAppleTv(target.id, {
+        kind: "title",
+        media_type: mediaType,
+        item_id: playRatingKey,
+        id_type: "rating_key",
+      })) as { status?: string; detail?: string };
+      setPlayInStatus(
+        playInSentSentence(target, String(result?.status || ""), String(result?.detail || "")),
+      );
+      setMoreOpen(false);
+    } catch (err) {
+      setRoomError(playInFailSentence(err instanceof Error ? err.message : ""));
+    }
+  }
+
+  async function handleWatchHere() {
+    setRoomError("");
+    setPlayInStatus("");
+    try {
+      const tab = await openBrowserTab("This browser");
+      const tabId = String(tab?.id || "");
+      if (!tabId) throw new Error("This tab cannot host right now.");
+      sessionStorage.setItem("pj-watch-together-tab", tabId);
+      const session = await openSharedSession(openSessionBody(tabId, playRatingKey));
       const id = String(session?.id || "");
       if (!id) throw new Error("That room is not available.");
       setMoreOpen(false);
-      navigate(`/remote/${encodeURIComponent(id)}`, { state: { roomName: room.name } });
+      navigate(`/watch-together/${encodeURIComponent(id)}`, {
+        state: { tabId, ratingKey: playRatingKey },
+      });
     } catch (err) {
       setRoomError(
-        err instanceof Error && err.message ? err.message : "That room is not available.",
+        err instanceof Error && err.message ? err.message : "This tab cannot host right now.",
       );
     }
   }
@@ -226,7 +269,8 @@ export default function TitleActions({
     canDeleteLibrary ||
     canToggleWatched ||
     canShare ||
-    rooms.length > 0 ||
+    targets.length > 0 ||
+    hostHere ||
     inLibrary,
   );
 
@@ -420,24 +464,78 @@ export default function TitleActions({
                     </Link>
                   ) : null}
 
-                  {rooms.length > 0 ? (
+                  {targets.length > 0 || hostHere ? (
                     <div className="td-more-group">
                       <p className="td-more-heading">Play in…</p>
-                      {rooms.map((room) => (
+                      {targets.filter((row) => row.group !== "yours").length ? (
+                        <p className="play-in-group">Screens in the house</p>
+                      ) : null}
+                      {targets
+                        .filter((row) => row.group !== "yours")
+                        .map((target) => (
+                          <button
+                            key={target.id}
+                            type="button"
+                            role="menuitem"
+                            className="td-more-item"
+                            data-testid={`play-in-${target.id}`}
+                            disabled={target.above_limit}
+                            onClick={() => void handlePlayIn(target)}
+                          >
+                            <span className="material-symbols-outlined td-icon-sm" aria-hidden="true">
+                              play_arrow
+                            </span>
+                            <span>
+                              {target.label}
+                              <span className="play-in-hint"> · {sendTargetHint(target)}</span>
+                            </span>
+                          </button>
+                        ))}
+                      {targets.filter((row) => row.group === "yours").length ? (
+                        <p className="play-in-group">Your devices</p>
+                      ) : null}
+                      {targets
+                        .filter((row) => row.group === "yours")
+                        .map((target) => (
+                          <button
+                            key={target.id}
+                            type="button"
+                            role="menuitem"
+                            className="td-more-item"
+                            data-testid={`play-in-${target.id}`}
+                            disabled={target.above_limit}
+                            onClick={() => void handlePlayIn(target)}
+                          >
+                            <span className="material-symbols-outlined td-icon-sm" aria-hidden="true">
+                              play_arrow
+                            </span>
+                            <span>
+                              {target.label}
+                              <span className="play-in-hint"> · {sendTargetHint(target)}</span>
+                            </span>
+                          </button>
+                        ))}
+                      {hostHere ? (
                         <button
-                          key={room.id}
                           type="button"
                           role="menuitem"
                           className="td-more-item"
-                          data-testid={`play-in-${room.id}`}
-                          onClick={() => handlePlayInRoom(room)}
+                          data-testid="play-in-here"
+                          onClick={() => void handleWatchHere()}
                         >
                           <span className="material-symbols-outlined td-icon-sm" aria-hidden="true">
                             play_arrow
                           </span>
-                          <span>{room.name}</span>
+                          <span>Watch together here</span>
                         </button>
-                      ))}
+                      ) : null}
+                    </div>
+                  ) : moreOpen && inLibrary && playRatingKey ? (
+                    <div className="td-more-group">
+                      <p className="td-more-heading">Play in…</p>
+                      <p className="play-in-empty" data-testid="play-in-empty">
+                        No other screens are signed in. Set one up and it shows here.
+                      </p>
                     </div>
                   ) : null}
 
@@ -538,9 +636,9 @@ export default function TitleActions({
       </div>
 
       {/* Inline status feedback */}
-      {addMessage || watchMessage || badMediaMessage || roomError ? (
+      {addMessage || watchMessage || badMediaMessage || roomError || playInStatus ? (
         <p className="td-action-feedback" role="status" aria-live="polite">
-          {roomError || addMessage || watchMessage || badMediaMessage}
+          {roomError || playInStatus || addMessage || watchMessage || badMediaMessage}
         </p>
       ) : null}
     </div>

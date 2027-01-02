@@ -24,7 +24,6 @@ from projectionist.devices.pairing import (
     TITLE_HIDDEN_DETAIL,
     TITLE_MISSING_DETAIL,
     YOUTH_STATION_DETAIL,
-    YOUTH_TITLE_DETAIL,
     DevicePairError,
     cancel_approval,
     claim_pair,
@@ -37,8 +36,22 @@ from projectionist.devices.pairing import (
     poll_pending,
     revoke_device,
     rotate_pair,
-    store_intent,
-    take_intent,
+)
+from projectionist.devices.send import (
+    ABOVE_LIMIT_DETAIL,
+    INTENT_WAITING_DETAIL,
+    SCREEN_GONE_DETAIL,
+    SCREEN_REMOVED_DETAIL,
+    accept_intent,
+    authorize_throw,
+    decline_intent,
+    device_row,
+    list_send_targets,
+    peek_intent,
+    set_receive_sends,
+    starts_now,
+    store_intent as store_send_intent,
+    take_intent as take_send_intent,
 )
 from projectionist.web.auth import _bearer_token, get_current_user_dep, row_to_current_user
 from projectionist.web.owner_code import check_approval
@@ -51,7 +64,7 @@ router = APIRouter(tags=["devices"])
 
 _STATION_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 _NO_STORE = {"Cache-Control": "no-store"}
-_THROWER_STATION_DETAIL = "This channel’s current program is above your youth rating limit."
+_THROWER_STATION_DETAIL = "That station cannot play on that screen."
 
 
 class PairIssuePayload(BaseModel):
@@ -74,6 +87,10 @@ class ThrowPayload(BaseModel):
     item_id: str = ""
     id_type: str = "rating_key"
     station_id: str = ""
+
+
+class ReceiveSendsPayload(BaseModel):
+    allowed: bool = False
 
 
 def _db():
@@ -226,6 +243,50 @@ def devices_list(user=Depends(get_current_user_dep)) -> JSONResponse:
     return _json({"devices": devices})
 
 
+@router.get("/api/devices/send-targets")
+def devices_send_targets(
+    rating_key: str = "",
+    user=Depends(get_current_user_dep),
+) -> JSONResponse:
+    """Screens this member may send to. Not the own-only device list."""
+    return _json(
+        {
+            "targets": list_send_targets(
+                _db(),
+                user_id=str(user.id),
+                rating_key=rating_key,
+                settings=_settings(),
+            )
+        }
+    )
+
+
+@router.post("/api/devices/me/receive-sends")
+def devices_receive_sends(
+    request: Request,
+    payload: ReceiveSendsPayload,
+    user=Depends(get_current_user_dep),
+) -> JSONResponse:
+    """A personal device opts in to receive sends from another member."""
+    token = _bearer_token(request)
+    if not token:
+        raise HTTPException(status_code=400, detail="Sign in from this device to change this.")
+    device = device_for_credential(_db(), token)
+    if device is None:
+        raise HTTPException(status_code=401, detail=DEVICE_REVOKED_DETAIL)
+    if device["user_id"] != str(user.id):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    try:
+        updated = set_receive_sends(
+            _db(), device["id"], user_id=str(user.id), allowed=bool(payload.allowed)
+        )
+    except PermissionError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    return _json({"id": updated["id"], "receive_sends": bool(updated["receive_sends"])})
+
+
 @router.post("/api/devices/{device_id}/revoke")
 def devices_revoke(device_id: str, user=Depends(get_current_user_dep)) -> JSONResponse:
     """Drop a lost screen, or take back an approval the TV has not used yet."""
@@ -284,7 +345,7 @@ def _require_title(payload: ThrowPayload, thrower: Any, paired_row: Any) -> Dict
     if not title_allowed_for_user(detail, user=thrower, settings=settings, db=_db()):
         raise HTTPException(status_code=404, detail=TITLE_HIDDEN_DETAIL)
     if not title_allowed_for_user(detail, user=_viewer(paired_row), settings=settings, db=_db()):
-        raise HTTPException(status_code=403, detail=YOUTH_TITLE_DETAIL)
+        raise HTTPException(status_code=403, detail=ABOVE_LIMIT_DETAIL)
     return {"media_type": media_type, "item_id": item_id, "id_type": "rating_key"}
 
 
@@ -322,37 +383,172 @@ def _require_station(payload: ThrowPayload, thrower: Any, paired_row: Any) -> Di
     return {"station_id": station_id}
 
 
+def _sender_is_bearer(request: Request) -> bool:
+    from projectionist.web.auth import request_has_bearer
+
+    return bool(request_has_bearer(request))
+
+
+def _queue_on_room(device_id: str, stored: Dict[str, str], *, sender_id: str, sender_name: str) -> Optional[Dict[str, Any]]:
+    from projectionist.sessions.shared import get_shared_session_for_screen
+
+    session = get_shared_session_for_screen(device_id)
+    if session is None or session.state == "ended":
+        return None
+    import uuid
+
+    item = {
+        "id": str(uuid.uuid4()),
+        "kind": "title" if stored.get("item_id") else "station",
+        "sender_id": sender_id,
+        "sender_name": sender_name,
+        **stored,
+    }
+    session.queued_sends.append(item)
+    return {
+        "status": "queued_for_room",
+        "device_id": device_id,
+        "session_id": session.id,
+        "detail": "Sent to the room. It's up next.",
+    }
+
+
 @router.post("/api/devices/{device_id}/throw")
 def devices_throw(
     device_id: str,
     payload: ThrowPayload,
+    request: Request,
     user=Depends(get_current_user_dep),
 ) -> JSONResponse:
-    """Queue one title or station for this paired TV. The TV still acts as its member."""
-    device = get_device(_db(), device_id)
-    if device is None:
+    """Queue one title or station. Consent, Youth, and an active room are checked first."""
+    target = device_row(_db(), device_id)
+    if target is None:
         raise HTTPException(status_code=404, detail=THROW_UNPAIRED_DETAIL)
-    if device["revoked"]:
+    if target["revoked"]:
         raise HTTPException(status_code=409, detail=THROW_REVOKED_DETAIL)
+    try:
+        consent = authorize_throw(
+            sender_id=str(user.id),
+            sender_is_bearer=_sender_is_bearer(request),
+            target=target,
+        )
+    except PermissionError as error:
+        detail = str(error)
+        code = 403
+        if detail in {SCREEN_GONE_DETAIL, THROW_UNPAIRED_DETAIL}:
+            code = 404
+        if detail == SCREEN_REMOVED_DETAIL:
+            code = 409
+        raise HTTPException(status_code=code, detail=detail) from error
     kind = str(payload.kind or "").strip().lower()
-    paired_row = _db().get_user(device["user_id"])
+    paired_row = _db().get_user(target["user_id"])
+    held_for_youth = False
     if kind == "title":
-        stored = _require_title(payload, user, paired_row)
+        try:
+            stored = _require_title(payload, user, paired_row)
+        except HTTPException as error:
+            item_id = str(payload.item_id or "").strip()
+            row = _db().library_item_by_rating_key(item_id) if item_id else None
+            if (
+                bool(getattr(user, "is_youth", False))
+                and error.status_code == 404
+                and row is not None
+            ):
+                from projectionist.youth.asks import create_ask
+
+                try:
+                    create_ask(_db(), _settings(), user=user, rating_key=item_id)
+                except Exception:  # noqa: BLE001
+                    raise error
+                return _json(
+                    {
+                        "status": "waiting",
+                        "device_id": target["id"],
+                        "detail": INTENT_WAITING_DETAIL,
+                    },
+                    202,
+                )
+            raise
     elif kind == "station":
         stored = _require_station(payload, user, paired_row)
     else:
         raise HTTPException(status_code=400, detail="Send a library title or a live station.")
+    queued = _queue_on_room(
+        target["id"],
+        stored,
+        sender_id=str(user.id),
+        sender_name=str(getattr(user, "display_name", "") or ""),
+    )
+    if queued is not None:
+        return _json(queued)
     try:
-        intent_id = store_intent(_db(), device["id"], kind=kind, payload=stored)
+        intent_id = store_send_intent(
+            _db(),
+            target["id"],
+            kind=kind,
+            payload=stored,
+            sender_id=str(user.id),
+            needs_accept=bool(consent.get("needs_accept")),
+            held_for_youth=held_for_youth,
+        )
     except DevicePairError as error:
         _raise_pair(error)
         raise
-    return _json({"status": "queued", "device_id": device["id"], "intent_id": intent_id})
+    status = "queued"
+    detail = ""
+    if starts_now(target["kind"]):
+        detail = f"Starting in the {target['label']}."
+    else:
+        detail = "Press Play there when you're ready."
+    return _json(
+        {
+            "status": status,
+            "device_id": target["id"],
+            "intent_id": intent_id,
+            "starts_now": starts_now(target["kind"]),
+            "detail": detail,
+        }
+    )
 
 
-@router.get("/api/devices/me/intent")
-def devices_my_intent(request: Request, user=Depends(get_current_user_dep)) -> JSONResponse:
-    """The paired TV's bearer. One intent, then empty until the next throw."""
+def _recheck_intent(device: Dict[str, Any], intent: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Recheck the screen, the sender, and both Youth policies before disclosure."""
+    if not intent or intent.get("waiting"):
+        return intent
+    row = device_row(_db(), device["id"])
+    if row is None or row.get("revoked"):
+        decline_intent(_db(), device["id"])
+        return None
+    item_id = str(intent.get("item_id") or "").strip()
+    if not item_id:
+        return intent
+    from projectionist.youth.apply import title_allowed_for_user
+
+    title = _db().library_item_by_rating_key(item_id)
+    if title is None:
+        decline_intent(_db(), device["id"])
+        return None
+    keys = set(title.keys()) if hasattr(title, "keys") else set()
+    rating = str(title["content_rating"] or "") if "content_rating" in keys else ""
+    detail = {"content_rating": rating, "rating_key": item_id}
+    settings = _settings()
+    receiver = _db().get_user(row["user_id"])
+    sender_id = str(intent.get("sender_id") or "")
+    sender = _db().get_user(sender_id) if sender_id else None
+    if receiver is not None and not title_allowed_for_user(
+        detail, user=receiver, settings=settings, db=_db()
+    ):
+        decline_intent(_db(), device["id"])
+        return None
+    if sender is not None and not title_allowed_for_user(
+        detail, user=sender, settings=settings, db=_db()
+    ):
+        decline_intent(_db(), device["id"])
+        return None
+    return intent
+
+
+def _intent_device(request: Request, user: Any):
     token = _bearer_token(request)
     if not token:
         raise HTTPException(status_code=400, detail=INTENT_NOT_TV_DETAIL)
@@ -361,8 +557,69 @@ def devices_my_intent(request: Request, user=Depends(get_current_user_dep)) -> J
         raise HTTPException(status_code=401, detail=DEVICE_REVOKED_DETAIL)
     if device["user_id"] != str(user.id):
         raise HTTPException(status_code=401, detail="Authentication required")
-    intent = take_intent(_db(), device["id"])
+    return device
+
+
+@router.get("/api/devices/me/intent")
+def devices_my_intent(request: Request, user=Depends(get_current_user_dep)) -> JSONResponse:
+    """The paired device's bearer. A TV takes once; other screens peek until Play."""
+    device = _intent_device(request, user)
+    row = device_row(_db(), device["id"]) or {}
+    kind = str(row.get("kind") or device.get("kind") or "tv")
+    if starts_now(kind):
+        intent = _recheck_intent(device, take_send_intent(_db(), device["id"]))
+        if intent and intent.get("waiting"):
+            return _json({"intent": {"id": intent.get("id"), "waiting": True}})
+        if intent:
+            for key in ("sender_id", "expires_at", "needs_accept", "held_for_youth", "waiting"):
+                intent.pop(key, None)
+        return _json({"intent": intent})
+    intent = _recheck_intent(device, peek_intent(_db(), device["id"]))
+    if intent:
+        sender_id = str(intent.pop("sender_id", "") or "")
+        if sender_id and not intent.get("waiting"):
+            brief = _member_brief(_db(), sender_id)
+            if brief:
+                intent["from"] = brief["display_name"]
     return _json({"intent": intent})
+
+
+@router.post("/api/devices/me/intent/accept")
+def devices_intent_accept(request: Request, user=Depends(get_current_user_dep)) -> JSONResponse:
+    device = _intent_device(request, user)
+    intent = _recheck_intent(device, accept_intent(_db(), device["id"]))
+    if intent is None:
+        raise HTTPException(status_code=404, detail="That send ran out. Send it again.")
+    intent.pop("sender_id", None)
+    return _json({"intent": intent})
+
+
+@router.post("/api/devices/me/intent/play")
+def devices_intent_play(request: Request, user=Depends(get_current_user_dep)) -> JSONResponse:
+    """First Play wins. The intent is consumed so another of your screens cannot start it."""
+    device = _intent_device(request, user)
+    intent = _recheck_intent(device, take_send_intent(_db(), device["id"]))
+    if intent is None:
+        raise HTTPException(status_code=404, detail="That send ran out. Send it again.")
+    if intent.get("waiting"):
+        raise HTTPException(status_code=409, detail=INTENT_WAITING_DETAIL)
+    intent.pop("sender_id", None)
+    return _json({"intent": intent, "status": "play"})
+
+
+@router.post("/api/devices/me/intent/later")
+def devices_intent_later(request: Request, user=Depends(get_current_user_dep)) -> JSONResponse:
+    device = _intent_device(request, user)
+    intent = peek_intent(_db(), device["id"])
+    decline_intent(_db(), device["id"])
+    return _json({"status": "later", "intent": intent})
+
+
+@router.post("/api/devices/me/intent/decline")
+def devices_intent_decline(request: Request, user=Depends(get_current_user_dep)) -> JSONResponse:
+    device = _intent_device(request, user)
+    decline_intent(_db(), device["id"])
+    return _json({"status": "declined"})
 
 
 def register_device_routes(app) -> None:

@@ -31,6 +31,8 @@ test.describe("Web rooms", () => {
             session_object: 1,
             shared_sessions: 1,
             session_join: 1,
+            throw: 1,
+            send_targets: 1,
           },
           auth_methods: [],
           auth: { mode: "disabled", plex_login_enabled: true },
@@ -53,6 +55,29 @@ test.describe("Web rooms", () => {
               kind: "tv",
               title: "Blade Runner",
               rating_key: "plex-78",
+            },
+          ],
+        }),
+      });
+    });
+    await page.route("**/api/devices/send-targets**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          targets: [
+            {
+              id: "room-1",
+              label: "Living Room",
+              kind: "tv",
+              shared_screen: true,
+              own: false,
+              group: "house",
+              starts_now: true,
+              waits_for_play: false,
+              is_youth: false,
+              above_limit: false,
+              needs_accept: false,
             },
           ],
         }),
@@ -105,51 +130,32 @@ test.describe("Web rooms", () => {
     );
   });
 
-  test("Play in… starts the film on the chosen screen", async ({ page }) => {
-    await page.route("**/api/sessions", async (route) => {
+  test("Play in… sends the film to the chosen screen", async ({ page }) => {
+    await page.route("**/api/devices/room-1/throw", async (route) => {
       const body = route.request().postDataJSON() as {
-        screen_id?: string;
-        rating_key?: string;
+        kind?: string;
+        item_id?: string;
       };
-      expect(body.screen_id).toBe("room-1");
-      expect(body.rating_key).toBe("plex-78");
+      expect(body.kind).toBe("title");
+      expect(body.item_id).toBe("plex-78");
       await route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          id: "sess-1",
-          owner_id: "owner-1",
-          screen_id: "room-1",
-          rating_key: "plex-78",
-          position_ms: 0,
-          state: "playing",
-          level: "off",
+          status: "queued",
+          device_id: "room-1",
+          starts_now: true,
+          detail: "Starting in the Living Room.",
         }),
       });
     });
-    await page.route("**/api/sessions/sess-1", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          id: "sess-1",
-          owner_id: "owner-1",
-          position_ms: 0,
-          state: "playing",
-          level: "off",
-        }),
-      });
-    });
-    await page.routeWebSocket("**/api/sessions/sess-1/live", () => {});
 
     await page.goto("/title/movie/78");
     await expect(page.getByTestId("td-play-btn")).toBeVisible();
     await page.getByTestId("td-more-btn").click();
     await page.getByTestId("play-in-room-1").click();
-    await expect(page).toHaveURL(/\/remote\/sess-1/);
-    await expect(page.getByTestId("session-remote-room")).toHaveText(
-      "Living Room",
-    );
+    await expect(page.getByText("Starting in the Living Room.")).toBeVisible();
+    await expect(page).not.toHaveURL(/\/remote\//);
   });
 
   test("the remote sends pause on the live channel", async ({ page }) => {

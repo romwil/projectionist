@@ -34,7 +34,7 @@ Three ideas carry that evening:
 
 A session has exactly one screen. Moving playback to another screen is a **handoff**: `POST /api/sessions/{id}/handoff` keeps the id, position, and level, and the old screen can no longer read it. The capability `session_handoff` is `1`.
 
-The household’s Apple TVs are visible as **rooms** (“Living Room”) to every signed-in member (`GET /api/rooms`, **Settings → Rooms**); *what is playing* in a room is visible only to the session owner and joined guests. Joining needs either the owner’s approval in the moment, or the code on the TV’s pause screen. On the web, open `/remote` (`/rooms/{roomId}/remote` or `/remote/{sessionId}`) to use your phone or browser as a second-screen remote with handheld captions.
+The household’s screens that can host are visible as **rooms** (“Living Room”) to every signed-in member (`GET /api/rooms`, **Settings → Rooms**): Apple TV, Mac, iPad, and a live browser tab. An iPhone joins; it does not host. *What is playing* in a room is visible only to the session owner and joined guests. Joining needs either the owner’s approval in the moment, or the code on the screen. A Youth member still asks first, even with the code. On the web, open `/remote` (`/rooms/{roomId}/remote` or `/remote/{sessionId}`) to use your phone or browser as a second-screen remote with handheld captions. **Play** starts the title here. **Play in…** sends it to another screen (`GET /api/devices/send-targets`). **Watch together here** makes this browser tab the screen (`POST /api/screens/tabs`).
 
 ---
 
@@ -56,7 +56,7 @@ The household’s Apple TVs are visible as **rooms** (“Living Room”) to ever
 
 Joined devices need sub-second state. Polling `GET /api/devices/me/intent` is right for a throw; it is wrong for a remote.
 
-- **Transport:** a WebSocket per joined device at `/api/sessions/{id}/live`. The same commands are accepted at `POST /api/sessions/{id}/commands`. The socket sends the current state on connect. Every accepted command comes back as an event with `server_time_ms`.
+- **Transport:** a WebSocket per joined device at `/api/sessions/{id}/live`. The same commands are accepted at `POST /api/sessions/{id}/commands`. The socket sends the current state on connect. Every accepted command comes back as an event with `server_time_ms`, and every joined socket hears it. A browser socket must come from this household. A device key may join. The server rechecks the member’s role on every command.
 - **Events (server → devices):** `state` (playing / paused / buffering / ended), `position` heartbeat (~1 s while playing, plus on every seek), `track` (current level, next cue id), `cue` (a [track cue](TRACKS.md#cues) is due), `detour` (start / end), `members` (who joined), `ended`.
 - **Commands (device → server → screen):** `play`, `pause`, `seek {ms}`, `skip {s}`, `rate {1|2}`, `captions {id|off}`, `level {…}`, `detour.accept`, `end`. The server authorizes every command against the session role table above, then relays to the screen.
 - **Clock:** events carry server time; devices estimate the playhead from the last `position` + elapsed time, so handheld captions and cue timing stay within a few hundred milliseconds of the picture.
@@ -76,7 +76,7 @@ A guest (or the owner) can read captions on their own device while the room watc
 
 - **Taste stays personal.** A guest’s curator chat in a session is the guest’s own conversation and memory, with the same rules as Chat today. The session owner never sees a guest’s questions.
 - **Youth.** A session started by a Youth member carries the rating ceiling: track content, detour clips, and curator answers are Youth-safe. An adult guest joining a Youth session sees the session as it is; they do not loosen it.
-- **A Youth member joining an adult’s session asks first** (decided 2026-11-18). The owner sees **“<Name> wants to join. Approving limits this room to <ceiling>.”** with **Approve** / **Not now**. The approval is stored and shown in Settings → Room approvals. The web app can get a content-free notice; Apple push waits on the relay.
+- **A Youth member joining an adult’s session asks first** (decided 2026-11-18). A join code does not skip that ask. The owner sees **“<Name> wants to join. Approving limits this room to <ceiling>.”** with **Approve** / **Not now**. The approval is stored and shown in Settings → Room approvals. The web app can get a content-free notice; Apple push waits on the relay.
   - **Approve** tightens the whole session to the Youth member’s rating ceiling for as long as they are joined. If the title already playing is above that ceiling, playback pauses until the next title. The prompt can name the title and the rating, because the owner started it.
   - **Not now** declines the join. The Youth member sees a plain sentence and nothing about what is playing.
   - When the Youth member leaves, the ceiling stays until the next title.
@@ -124,7 +124,7 @@ A member joins the room with `POST /api/rooms/{id}/join`. The code from `GET /ap
 
 ## Rooms
 
-A room is a named screen in the household. Every signed-in member can read the list. A handheld is not a room. A removed screen is not a room.
+A room is a named screen in the household. Every signed-in member can read the list. Apple TV, Mac, and iPad can host. An iPhone is not a room. A live browser tab can host a room it starts; closing the tab ends that room. A removed screen is not a room.
 
 ```bash
 curl -s -H "Authorization: Bearer YOUR_CREDENTIAL" \
@@ -137,7 +137,7 @@ curl -s -H "Authorization: Bearer YOUR_CREDENTIAL" \
 
 The household owner, or the member signed in on that screen, can rename it with `PATCH /api/rooms/{id}` and `{"name": "Den"}`.
 
-**How this works.** The capability `rooms` is `1`. The list is only the name. **Honest limit.** What is playing is not on this list. A browser tab is not a room. The web client lists the names, starts a film with Play in…, and joins as a remote on the live channel.
+**How this works.** The capability `rooms` is `1`. `send_targets` is `1`. `browser_tab_host` is `1`. The list is only the name. **Honest limit.** What is playing is not on this list. Play in… does not list a browser tab. A send never interrupts a Watch together: it queues, and the host decides. Sends expire after about 10 minutes. `GET /api/devices` stays own-only for members.
 
 ## Roadmap items
 
