@@ -1268,22 +1268,28 @@ def link_plex_identity(
     db: Database,
     user: CurrentUser,
 ) -> CurrentUser:
-    """Bind Plex onto an authenticated local-password user in one transaction."""
+    """Bind Plex onto the signed-in account. A password account confirms with its password."""
     enforce_rate_limit(request, bucket="auth_plex_link", limit=10, window_seconds=60)
     _ensure_plex_login_enabled()
-    if user.plex_user_id:
+    existing_token = db.get_user_plex_token_enc(user.id)
+    if user.plex_user_id and existing_token:
         raise HTTPException(status_code=400, detail="This account is already linked to Plex")
     row = db.get_user(user.id)
     if row is None:
         raise HTTPException(status_code=404, detail="User not found")
     stored_hash = row["password_hash"] if "password_hash" in row.keys() else None
-    if not stored_hash:
-        raise HTTPException(
-            status_code=400,
-            detail="Link Plex is only available for local-password accounts",
-        )
-    if not _verify_password(password, str(stored_hash)):
-        raise HTTPException(status_code=401, detail="Invalid password")
+    if stored_hash:
+        if not _verify_password(password, str(stored_hash)):
+            raise HTTPException(status_code=401, detail="Invalid password")
+    else:
+        method = "plex"
+        if "auth_method" in row.keys() and row["auth_method"]:
+            method = str(row["auth_method"])
+        if method not in {"oidc", "plex"}:
+            raise HTTPException(
+                status_code=400,
+                detail="Link Plex needs the password for this account.",
+            )
 
     _require_pin_nonce(pin_id, request, consume=False)
     client_id = get_or_create_client_id(_data_dir())
@@ -1307,6 +1313,11 @@ def link_plex_identity(
     except Exception as error:  # noqa: BLE001
         raise HTTPException(status_code=401, detail="Invalid Plex token") from error
     plex_user_id, _display_name, email, avatar_url = _plex_profile_fields(profile)
+    picked = str(user.plex_user_id or db.linked_plex_user_id(user.id) or "").strip()
+    if picked and picked != str(plex_user_id):
+        from projectionist.linked_accounts import OWNER_PICK_DETAIL
+
+        raise HTTPException(status_code=409, detail=OWNER_PICK_DETAIL)
 
     try:
         updated = db.bind_plex_user_id(
@@ -1407,6 +1418,16 @@ def authenticate_plex_user(
     if existing is not None:
         if _user_is_disabled(existing):
             raise HTTPException(status_code=403, detail="This account has been disabled")
+        # Linked Plex says what they can play. A password or SSO account is not
+        # opened by a Plex PIN, even when the owner matched that Plex user.
+        method = "plex"
+        if "auth_method" in existing.keys() and existing["auth_method"]:
+            method = str(existing["auth_method"])
+        if method in {"local", "oidc"}:
+            raise HTTPException(
+                status_code=403,
+                detail="This account signs in with a password or household sign-in. Plex is linked for watch history.",
+            )
         user_id = str(existing["id"])
         role = str(existing["role"])
     else:

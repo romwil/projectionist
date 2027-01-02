@@ -167,7 +167,8 @@ export default function JoinPage() {
   const appHref =
     token && typeof window !== "undefined" ? openInAppUrl(window.location.origin, token) : "";
   const hostLabel = typeof window !== "undefined" ? window.location.host : "";
-  const plexEnabled = methods.plex;
+  const plexMatched = Boolean(invite?.plex_matched);
+  const plexEnabled = methods.plex && !(plexMatched && (methods.local || methods.oidc));
   const oidcEnabled = methods.oidc;
   const localEnabled = methods.local;
   const localOnly = isLocalOnlyJoin(methods);
@@ -318,7 +319,12 @@ export default function JoinPage() {
 
   const hasFatalError = !loading && (!invite || Boolean(error));
   const greetingName = joined?.preferredName || joined?.displayName || preferredName.trim();
-  const lede = joinLede({ loading, hasInvite: Boolean(invite), methods });
+  const lede = joinLede({
+    loading,
+    hasInvite: Boolean(invite),
+    methods,
+    plexMatched: Boolean(invite?.plex_matched),
+  });
 
   return (
     <div className="au" data-testid="auth-join-page">
@@ -542,6 +548,12 @@ export default function JoinPage() {
                   <p className="auj-eyebrow">Step 2 of 3 · Sign in</p>
                   <h1 className="au-h">Set up your sign-in</h1>
                   <p className="au-s">{lede}</p>
+                  {invite?.plex_matched ? (
+                    <p className="au-s" data-testid="join-plex-matched">
+                      Your viewing is already matched to your Plex user. Connect Plex later only if
+                      you want your watchlist.
+                    </p>
+                  ) : null}
 
                   {activeCurator ? (
                     <div className="auj-summary" data-testid="join-step2-summary">

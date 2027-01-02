@@ -38,6 +38,7 @@ from ._shared import (
 )
 from ._schema import SchemaMigrationsMixin
 from ._users import UsersAuthMixin
+from ._linked_accounts import LinkedAccountsMixin
 from ._library_items import LibraryItemsMixin
 from ._enrichment import EnrichmentMixin
 from ._library_query import LibraryQueryMixin
@@ -68,6 +69,7 @@ from ._ephemeral_collections import (
 class Database(
     SchemaMigrationsMixin,
     UsersAuthMixin,
+    LinkedAccountsMixin,
     LibraryItemsMixin,
     EnrichmentMixin,
     LibraryQueryMixin,

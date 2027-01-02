@@ -1,10 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   changePassword,
   getAuthMe,
   linkPlexAccount,
+  listLinkedAccounts,
   listMySignIns,
   pollPlexPinLogin,
+  unlinkLinkedAccount,
   signOutEverywhere,
   signOutMyBrowser,
   startPlexPinLogin,
@@ -57,6 +59,62 @@ export default function YouDevicesPage() {
   const [linkError, setLinkError] = useState("");
   const [linkStatus, setLinkStatus] = useState("");
   const [linkPollStop, setLinkPollStop] = useState<(() => void) | null>(null);
+  const [links, setLinks] = useState<
+    { provider: string; label: string; linked_as: string; has_token: boolean; purpose: string }[]
+  >([]);
+  const [linksReady, setLinksReady] = useState(false);
+  const [linksError, setLinksError] = useState("");
+  const [linksBusy, setLinksBusy] = useState(false);
+  const [accountError, setAccountError] = useState("");
+  const [unlinkBusy, setUnlinkBusy] = useState("");
+  const linksSeq = useRef(0);
+  const accountSeq = useRef(0);
+  const [accountBusy, setAccountBusy] = useState(false);
+
+  function loadAccount() {
+    const seq = ++accountSeq.current;
+    return getAuthMe()
+      .then((payload) => {
+        if (seq !== accountSeq.current) return;
+        setUser(payload?.user || null);
+        setAccountError(payload?.user ? "" : "Could not load your account. Try again.");
+      })
+      .catch((error: unknown) => {
+        if (seq !== accountSeq.current) return;
+        setUser(null);
+        setAccountError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Could not load your account. Try again.",
+        );
+      })
+      .finally(() => {
+        if (seq === accountSeq.current) setAccountBusy(false);
+      });
+  }
+
+  function loadLinks() {
+    const seq = ++linksSeq.current;
+    return listLinkedAccounts()
+      .then((body) => {
+        if (seq !== linksSeq.current) return;
+        setLinks(Array.isArray(body?.items) ? body.items : []);
+        setLinksReady(true);
+        setLinksError("");
+      })
+      .catch((error: unknown) => {
+        if (seq !== linksSeq.current) return;
+        setLinksReady(false);
+        setLinksError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Could not load linked accounts. Try again.",
+        );
+      })
+      .finally(() => {
+        if (seq === linksSeq.current) setLinksBusy(false);
+      });
+  }
 
   function loadSignIns() {
     return listMySignIns()
@@ -75,10 +133,9 @@ export default function YouDevicesPage() {
   }
 
   useEffect(() => {
-    getAuthMe()
-      .then((payload) => setUser(payload?.user || null))
-      .catch(() => setUser(null));
+    void loadAccount();
     void loadSignIns();
+    void loadLinks();
     return () => {
       if (typeof linkPollStop === "function") linkPollStop();
     };
@@ -199,9 +256,17 @@ export default function YouDevicesPage() {
     }
   }
 
+  const accountReady = Boolean(user);
+  const localPassword = user?.auth_method === "local";
+  const needsPassword = !accountReady || localPassword;
+
   async function handleConfirmLinkPlex(event: FormEvent) {
     event.preventDefault();
-    if (!linkPinId || !linkPassword) {
+    if (!accountReady) {
+      setLinkError("Wait until your account loads, then try again.");
+      return;
+    }
+    if (!linkPinId || (needsPassword && !linkPassword)) {
       setLinkError("Enter your password to finish linking Plex.");
       return;
     }
@@ -209,12 +274,15 @@ export default function YouDevicesPage() {
     setLinkError("");
     try {
       const result = await linkPlexAccount({ pinId: linkPinId, password: linkPassword });
+      accountSeq.current += 1;
       setUser(result.user);
+      setAccountError("");
       setLinkAuthorized(false);
       setLinkPinId(null);
       setLinkAuthUrl("");
       setLinkPassword("");
       setLinkStatus("Plex is linked. Watch history can now map to this account.");
+      await loadLinks();
     } catch (error: unknown) {
       setLinkError(
         error instanceof Error && error.message ? error.message : "Could not link Plex.",
@@ -224,8 +292,8 @@ export default function YouDevicesPage() {
     }
   }
 
-  const plexLinked = Boolean(user?.plex_user_id || user?.plex_linked || user?.plex_username);
-  const localPassword = user?.auth_method === "local";
+  const plexHasToken = links.some((item) => item.provider === "plex" && item.has_token);
+  const plexMatched = Boolean(user?.plex_user_id || links.some((item) => item.provider === "plex"));
 
   return (
     <div className="settings-stack" data-testid="settings-devices">
@@ -233,16 +301,96 @@ export default function YouDevicesPage() {
         How you sign in, the browsers that are signed in, Apple TVs, and rooms.
       </SettingsPageHeader>
 
+      <SettingsPanel
+        title="Linked accounts"
+        testId="settings-linked-accounts"
+        lead="not ways to sign in"
+      >
+        {linksError ? (
+          <>
+            <ActionError message={linksError} testId="settings-linked-load" />
+            <button
+              type="button"
+              className="ghost"
+              data-testid="settings-linked-retry"
+              disabled={linksBusy}
+              onClick={() => {
+                setLinksBusy(true);
+                void loadLinks();
+              }}
+            >
+              {linksBusy ? "Trying…" : "Try again"}
+            </button>
+          </>
+        ) : !linksReady ? (
+          <p className="status status-secondary">Checking linked accounts…</p>
+        ) : links.length === 0 ? (
+          <p className="status status-secondary" data-testid="settings-linked-none">
+            Nothing linked yet.
+          </p>
+        ) : (
+          links.map((item) => (
+            <KitRow
+              key={item.provider}
+              title={`${item.label} · ${item.linked_as}`}
+              description={item.purpose}
+              testId={`settings-linked-${item.provider}`}
+            >
+              {item.provider === "plex" && item.has_token ? (
+                <button
+                  type="button"
+                  className="ghost"
+                  data-testid="settings-unlink-plex"
+                  disabled={unlinkBusy === item.provider}
+                  onClick={() => {
+                    setUnlinkBusy(item.provider);
+                    void unlinkLinkedAccount(item.provider)
+                      .then(() => loadLinks())
+                      .finally(() => setUnlinkBusy(""));
+                  }}
+                >
+                  Unlink
+                </button>
+              ) : (
+                <span data-testid={`settings-linked-state-${item.provider}`}>linked</span>
+              )}
+            </KitRow>
+          ))
+        )}
+        <p className="status status-secondary" data-testid="settings-unlink-note">
+          Unlinking removes the saved token from this server.
+        </p>
+      </SettingsPanel>
+
       <SettingsPanel title="How you sign in" testId="settings-how-you-sign-in">
         <div data-testid="settings-link-plex">
           <KitRow
             title="Plex"
             description={
-              plexLinked ? "Linked. Watch history maps to this account." : "Not linked yet."
+              plexHasToken
+                ? "Connected. Watchlist sync can use this account."
+                : plexMatched
+                  ? "Matched. Connect Plex if you want your watchlist."
+                  : "Not linked yet."
             }
             testId="settings-plex-row"
           >
-            {plexLinked ? (
+            {linksError ? (
+              <button
+                type="button"
+                className="ghost"
+                data-testid="settings-plex-retry"
+                disabled={linksBusy}
+                onClick={() => {
+                  setLinksBusy(true);
+                  void loadLinks();
+                }}
+              >
+                {linksBusy ? "Trying…" : "Try again"}
+              </button>
+            ) : !linksReady ? (
+              <span data-testid="settings-plex-checking">Checking…</span>
+            ) : plexHasToken ? (
               <span data-testid="settings-plex-linked">Linked</span>
             ) : (
               <button
@@ -275,22 +423,46 @@ export default function YouDevicesPage() {
           ) : null}
           {linkAuthorized ? (
             <form onSubmit={handleConfirmLinkPlex} data-testid="link-plex-confirm">
-              <label>
-                <span>Confirm with your password</span>
-                <input
-                  type="password"
-                  data-testid="link-plex-password"
-                  value={linkPassword}
-                  onChange={(event) => setLinkPassword(event.target.value)}
-                  autoComplete="current-password"
-                  required
-                />
-              </label>
+              {accountError ? (
+                <>
+                  <ActionError message={accountError} testId="link-plex-account-load" />
+                  <button
+                    type="button"
+                    className="ghost"
+                    data-testid="link-plex-account-retry"
+                    disabled={accountBusy}
+                    onClick={() => {
+                      setAccountBusy(true);
+                      void loadAccount();
+                    }}
+                  >
+                    {accountBusy ? "Trying…" : "Try again"}
+                  </button>
+                </>
+              ) : !accountReady ? (
+                <p className="status status-secondary">Checking your account…</p>
+              ) : needsPassword ? (
+                <label>
+                  <span>Confirm with your password</span>
+                  <input
+                    type="password"
+                    data-testid="link-plex-password"
+                    value={linkPassword}
+                    onChange={(event) => setLinkPassword(event.target.value)}
+                    autoComplete="current-password"
+                    required
+                  />
+                </label>
+              ) : (
+                <p className="status status-secondary">
+                  Confirm to save this Plex token for your watchlist.
+                </p>
+              )}
               <button
                 type="submit"
                 className="primary"
                 data-testid="link-plex-submit"
-                disabled={linkBusy || !linkPassword}
+                disabled={linkBusy || !accountReady || (needsPassword && !linkPassword)}
               >
                 {linkBusy ? "Linking…" : "Confirm and link Plex"}
               </button>

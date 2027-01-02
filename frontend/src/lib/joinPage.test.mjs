@@ -46,6 +46,19 @@ describe("join page copy and onboarding helpers (GRO-009 / 11h)", () => {
     assert.match(joinLede({ loading: false, hasInvite: true, methods }), /Sign in with Plex/);
   });
 
+  it("an owner-picked Plex user does not ask for a Plex password", () => {
+    const methods = joinMethods(["local", "oidc"], ["local", "oidc"]);
+    const lede = joinLede({ loading: false, hasInvite: true, methods, plexMatched: true });
+    assert.equal(lede, "Pick how you’ll sign in. No Plex password needed.");
+    assert.doesNotMatch(lede, /passkey/i);
+  });
+
+  it("a Plex-only matched invite still names Plex as the way in", () => {
+    const methods = joinMethods(["plex"], ["plex"]);
+    const lede = joinLede({ loading: false, hasInvite: true, methods, plexMatched: true });
+    assert.equal(lede, "Sign in with Plex to join.");
+  });
+
   it("SSO without Plex does not mention Plex", () => {
     const methods = joinMethods(["oidc", "local"], ["oidc", "local"]);
     assert.doesNotMatch(joinLede({ loading: false, hasInvite: true, methods }), /plex/i);
@@ -137,6 +150,7 @@ describe("join page copy and onboarding helpers (GRO-009 / 11h)", () => {
       const guard = Math.max(
         before.lastIndexOf("{plexEnabled ? ("),
         before.lastIndexOf("{waitingForPlex ? ("),
+        before.lastIndexOf("{invite?.plex_matched ? ("),
       );
       const closed = before.lastIndexOf(") : null}");
       assert.ok(guard > closed, `unguarded Plex copy: ${text}`);

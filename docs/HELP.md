@@ -369,6 +369,8 @@ If you don't have a link yet, use **Need an invite?** on `/login`. The owner see
 
 > **You try to open a title while signed out → sign in → you land back on that title**, not on the default page.
 
+**Linked accounts.** **You → Sign-in & devices → Linked accounts** lists Plex and Seerr. Those are not ways to sign in. A password or household sign-in stays the way in, even when the owner matched a Plex user. Unlinking removes the saved token from this server. Watch history still follows the Plex user your household matched. Connect Plex later only if you want your watchlist, and it cannot replace the user the owner already picked. A password account confirms with its password. A household sign-in confirms while you are signed in.
+
 **Changing your password.** If you signed in with a username and password (not Plex or SSO), **You → Sign-in & devices → Password** lets you set a new one. Changing it signs out every other device that is signed in as you — a shared tablet or a phone you lost stays logged out.
 
 **Sign out everywhere.** **You → Sign-in & devices → Sign out everywhere else** ends every other signed-in session for your account without changing your password. This device stays signed in.
@@ -966,7 +968,7 @@ curl -s -X POST http://localhost:8788/api/admin/invites \
 
 ### Invites & access requests
 
-Household join is **invite-only by default** when multi-user is on. Create invites (or approve requests) under **Admin → People → Invites & requests** — choose role, Youth mode, and allowed sign-in methods, then copy the `/join?token=…` link (email is sent when Mail is configured and an address is present). Revoke unused invites from the same page.
+Household join is **invite-only by default** when multi-user is on. Create invites (or approve requests) under **Admin → People → Invites & requests** — choose role, Youth mode, and allowed sign-in methods, then copy the `/join?token=…` link (email is sent when Mail is configured and an address is present). **Their Plex user** picks who on the Plex server this person is. A user already linked to another member is shown and cannot be picked. **No Plex user** lets them connect one later. Connecting later cannot replace the owner’s pick. Revoke unused invites from the same page.
 
 Visitors can still submit **Request access** on `/login` (`POST /api/access-requests`). Approvals notify you via the inbox (`access-request` kind) and email when mail is configured. Denying a request soft-blocks that email (and any known identity) from redeeming later invites. Seerr stays for post-member *media* requests only.
 

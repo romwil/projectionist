@@ -598,7 +598,7 @@ def register_auth_routes(app):
 
     class PlexLinkPayload(BaseModel):
         pin_id: int
-        password: str = Field(min_length=1, max_length=256)
+        password: str = Field(default="", max_length=256)
 
 
     @router.post("/api/auth/plex/link")
@@ -608,7 +608,7 @@ def register_auth_routes(app):
         response: Response,
         user=Depends(get_current_user_dep),
     ) -> Dict[str, Any]:
-        """Bind Plex to the current local-password user. Password + PIN in one request."""
+        """Bind Plex to the signed-in account. Password accounts confirm with the password."""
         linked = link_plex_identity(
             pin_id=payload.pin_id,
             password=payload.password,
@@ -1191,10 +1191,8 @@ def register_auth_routes(app):
                 send_email=True,
             )
         except ValueError as error:
-            raise HTTPException(
-                status_code=400,
-                detail=_safe_error_detail(error, "Could not create invite"),
-            ) from error
+            _safe_error_detail(error, "Could not create invite")
+            raise HTTPException(status_code=400, detail=str(error)) from error
         invite_view = created.get("invite") if isinstance(created, dict) else None
         sa.audit(
             _db(),
@@ -1750,5 +1748,31 @@ def register_auth_routes(app):
         )
         set_session_cookie(resp, user.id, request, db=db)
         return resp
+
+    @router.get("/api/linked-accounts")
+    def linked_accounts_list(user=Depends(get_current_user_dep)) -> Dict[str, Any]:
+        from projectionist.linked_accounts import public_linked_accounts
+
+        return {"items": public_linked_accounts(_db(), str(user.id))}
+
+    @router.post("/api/linked-accounts/{provider}/unlink")
+    def linked_accounts_unlink(
+        provider: str,
+        user=Depends(get_current_user_dep),
+    ) -> Dict[str, Any]:
+        from projectionist.linked_accounts import public_linked_accounts, unlink_provider
+
+        try:
+            unlink_provider(_db(), str(user.id), provider)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        return {"items": public_linked_accounts(_db(), str(user.id)), "unlinked": True}
+
+    @router.get("/api/admin/plex-users")
+    def admin_plex_users(user=Depends(require_role("owner"))) -> Dict[str, Any]:
+        from projectionist.linked_accounts import plex_users_for_invite
+
+        del user
+        return {"items": plex_users_for_invite(_db(), _settings())}
 
     app.include_router(router)
