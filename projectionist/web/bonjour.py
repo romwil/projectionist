@@ -115,8 +115,22 @@ def _rr(name: str, rtype: int, rdata: bytes, *, cache_flush: bool = True) -> byt
     return _encode_name(name) + struct.pack("!HHIH", rtype, klass, _TTL, len(rdata)) + rdata
 
 
-def announcement_packet(record: dict[str, Any], *, host: str, address: str) -> bytes:
-    instance = f"{record['name']}.{SERVICE_TYPE}.local"
+def instance_name(record: dict[str, Any]) -> str:
+    fingerprint = str((record.get("txt") or {}).get("fingerprint") or "host")
+    label = f"{record.get('name') or 'Projectionist'}-{fingerprint[:8]}"
+    return f"{label}.{SERVICE_TYPE}.local"
+
+
+def announcement_packet(
+    record: dict[str, Any],
+    *,
+    host: str,
+    address: str,
+    query_id: int = 0,
+    question: bytes = b"",
+    cache_flush: bool = True,
+) -> bytes:
+    instance = instance_name(record)
     service = f"{SERVICE_TYPE}.local"
     target = f"{host}.local"
     txt = b"".join(
@@ -129,24 +143,32 @@ def announcement_packet(record: dict[str, Any], *, host: str, address: str) -> b
     answers = b"".join(
         [
             _rr(service, 12, _encode_name(instance), cache_flush=False),
-            _rr(instance, 33, srv),
-            _rr(instance, 16, txt),
-            _rr(target, 1, socket.inet_aton(address)),
+            _rr(instance, 33, srv, cache_flush=cache_flush),
+            _rr(instance, 16, txt, cache_flush=cache_flush),
+            _rr(target, 1, socket.inet_aton(address), cache_flush=cache_flush),
         ]
     )
-    header = struct.pack("!HHHHHH", 0, 0x8400, 0, 4, 0, 0)
-    return header + answers
+    qdcount = 1 if question else 0
+    header = struct.pack("!HHHHHH", int(query_id) & 0xFFFF, 0x8400, qdcount, 4, 0, 0)
+    return header + question + answers
 
 
-def _local_ipv4() -> str:
+def _local_ipv4(bind_host: str = "") -> str:
+    cleaned = str(bind_host or "").strip()
+    if cleaned and cleaned not in {"0.0.0.0", "::", ""}:
+        if cleaned in {"127.0.0.1", "::1", "localhost"}:
+            return ""
+        return cleaned
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         probe.connect(("1.1.1.1", 80))
         address = probe.getsockname()[0]
     except OSError:
-        address = "127.0.0.1"
+        address = ""
     finally:
         probe.close()
+    if not address or address.startswith("127."):
+        return ""
     return address
 
 
@@ -168,35 +190,43 @@ def _open_socket() -> socket.socket:
     membership = struct.pack("=4s4s", socket.inet_aton(MDNS_GROUP), socket.inet_aton("0.0.0.0"))
     sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, membership)
     sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 1)
     sock.settimeout(1.0)
     return sock
 
 
-def _question_wants_us(packet: bytes) -> bool:
+def _question_wants_us(packet: bytes, record: dict[str, Any], host: str) -> tuple[bool, int, bytes, bool]:
     if len(packet) < 12:
-        return False
-    _id, flags, qdcount, *_rest = struct.unpack("!HHHHHH", packet[:12])
+        return False, 0, b"", False
+    query_id, flags, qdcount, *_rest = struct.unpack("!HHHHHH", packet[:12])
     if flags & 0x8000:
-        return False
+        return False, 0, b"", False
     offset = 12
-    wanted = {f"{SERVICE_TYPE}.local", SERVICE_TYPE}
+    instance = instance_name(record).lower()
+    target = f"{host}.local".lower()
+    wanted = {f"{SERVICE_TYPE}.local".lower(), SERVICE_TYPE.lower(), instance, target}
     try:
         for _ in range(qdcount):
+            start = offset
             name, offset = _decode_name(packet, offset)
             if offset + 4 > len(packet):
-                return False
-            qtype, _qclass = struct.unpack("!HH", packet[offset : offset + 4])
+                return False, 0, b"", False
+            qtype, qclass = struct.unpack("!HH", packet[offset : offset + 4])
             offset += 4
-            if name.lower() in wanted and qtype in {12, 255}:
-                return True
+            unicast = bool(qclass & 0x8000)
+            if name.lower() in wanted and qtype in {1, 12, 16, 33, 255}:
+                return True, query_id, packet[start:offset], unicast
     except (ValueError, struct.error):
-        return False
-    return False
+        return False, 0, b"", False
+    return False, 0, b"", False
 
 
-def _serve(record: dict[str, Any], sock: socket.socket) -> None:
+def _serve(record: dict[str, Any], sock: socket.socket, bind_host: str) -> None:
     host = _hostname()
-    address = _local_ipv4()
+    address = _local_ipv4(bind_host)
+    if not address:
+        logger.info("Bonjour has no LAN address to advertise.")
+        return
     packet = announcement_packet(record, host=host, address=address)
     try:
         sock.sendto(packet, (MDNS_GROUP, MDNS_PORT))
@@ -206,18 +236,34 @@ def _serve(record: dict[str, Any], sock: socket.socket) -> None:
         try:
             data, addr = sock.recvfrom(2048)
         except socket.timeout:
+            refreshed = _local_ipv4(bind_host)
+            if refreshed and refreshed != address:
+                address = refreshed
+                packet = announcement_packet(record, host=host, address=address)
             continue
         except OSError:
             break
-        if _question_wants_us(data):
-            try:
-                sock.sendto(packet, addr)
+        wants, query_id, question, unicast = _question_wants_us(data, record, host)
+        if not wants:
+            continue
+        try:
+            if unicast or (addr and addr[1] != MDNS_PORT):
+                reply = announcement_packet(
+                    record,
+                    host=host,
+                    address=address,
+                    query_id=query_id,
+                    question=question,
+                    cache_flush=False,
+                )
+                sock.sendto(reply, addr)
+            else:
                 sock.sendto(packet, (MDNS_GROUP, MDNS_PORT))
-            except OSError:
-                continue
+        except OSError:
+            continue
 
 
-def start_bonjour(*, port: int = 8788) -> dict[str, Any]:
+def start_bonjour(*, port: int = 8788, bind_host: str = "") -> dict[str, Any]:
     """Best-effort LAN advertisement. Failure is recorded, never fatal."""
     global _started, _thread, _sock
     record = advertisement_record(port=port)
@@ -235,7 +281,7 @@ def start_bonjour(*, port: int = 8788) -> dict[str, Any]:
         _sock = sock
         _stop.clear()
         _thread = threading.Thread(
-            target=_serve, args=(record, sock), name="projectionist-bonjour", daemon=True
+            target=_serve, args=(record, sock, bind_host), name="projectionist-bonjour", daemon=True
         )
         _thread.start()
         advertising = True

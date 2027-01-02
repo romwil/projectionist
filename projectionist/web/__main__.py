@@ -286,7 +286,7 @@ def main() -> None:
 
     from projectionist.web.bonjour import start_bonjour
 
-    start_bonjour(port=app_door_port if door_on else port)
+    start_bonjour(port=port, bind_host=host)
 
     if not theater_on and not door_on:
         uvicorn.run(

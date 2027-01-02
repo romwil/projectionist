@@ -24,7 +24,7 @@ A one-time setup token lasts about ten minutes, works once, and only fills in th
 
 ## Finding the household
 
-On the LAN the server advertises `_projectionist._tcp` with a name and a public fingerprint. The advertisement carries no secret. Docker bridge often cannot advertise; use a network mode that can, or type the address.
+On the LAN the server advertises `_projectionist._tcp` on the sign-in port, with a name and a public fingerprint. The advertisement carries no secret. Docker bridge often cannot advertise; use a network mode that can, or type the address.
 
 ## See also
 

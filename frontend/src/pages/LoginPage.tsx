@@ -32,7 +32,7 @@ import {
 import { startPlexPinPoll } from "../lib/plexPinPoll";
 import { getOwnerCodeStep, ownerCodeStepFrom, type OwnerCodeStep } from "../api/ownerCode";
 import OwnerCodeStepPanel from "../components/ownerCode/OwnerCodeStep";
-import { nativeSheetDone, nativeSheetTitle, readNativeSheet } from "../lib/nativeSheet";
+import { nativeSheetDone, nativeSheetSearch, nativeSheetTitle, readNativeSheet } from "../lib/nativeSheet";
 
 const PIN_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -364,7 +364,8 @@ export default function LoginPage() {
       return;
     }
     setInviteError("");
-    navigate(`/join?token=${encodeURIComponent(token)}`);
+    const sheetQuery = nativeSheet ? `&${nativeSheetSearch(nativeSheet)}` : "";
+    navigate(`/join?token=${encodeURIComponent(token)}${sheetQuery}`);
   }
 
   if (ownerStep) {
@@ -384,7 +385,10 @@ export default function LoginPage() {
 
   const methods = resolveSignInMethods(features?.auth_methods);
   const featuresLoading = features == null && !error;
-  const passkeyEnabled = methods.includes("passkey");
+  const hostIsIp = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(
+    typeof window !== "undefined" ? window.location.hostname : "",
+  );
+  const passkeyEnabled = methods.includes("passkey") && !hostIsIp;
   const plexEnabled = methods.includes("plex");
   const oidcEnabled = methods.includes("oidc");
   const localEnabled = methods.includes("local");
@@ -405,6 +409,8 @@ export default function LoginPage() {
     ? "Loading sign-in options…"
     : signInSubtitle(features?.auth_methods);
   const hostLabel = typeof window !== "undefined" ? window.location.host : "";
+  const setupHash =
+    typeof window !== "undefined" && window.location.hash.startsWith("#setup=");
 
   if (sheetDone && nativeSheet) {
     return (
@@ -421,6 +427,11 @@ export default function LoginPage() {
 
   return (
     <div className="au" data-testid="login-page">
+      {setupHash ? (
+        <p className="au-s" data-testid="setup-link-note">
+          Open this link in the Projectionist app. It only tells the app where your household is.
+        </p>
+      ) : null}
       <aside className="au-l" aria-label="Projectionist" data-testid="auth-signin-brand">
         <div className={`au-art${error ? " au-art--error" : ""}`}>
           <ProjectorIllustration width={440} auth />
@@ -668,7 +679,7 @@ export default function LoginPage() {
             OR
           </div>
 
-          {deviceCodeEnabled ? (
+          {deviceCodeEnabled && !nativeSheet ? (
             <Link to="/sign-in/code" className="au-ln" data-testid="sign-in-with-code-link">
               <span className="material-symbols-outlined" aria-hidden="true">
                 devices
