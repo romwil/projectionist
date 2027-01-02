@@ -328,7 +328,9 @@ def token_media_path_allowed(relative_path: str) -> bool:
     lower = cleaned.lower()
     if lower in {"index.m3u8", "master.m3u8"}:
         return True
-    return lower.endswith(_TOKEN_MEDIA_SUFFIXES)
+    if not lower.endswith(_TOKEN_MEDIA_SUFFIXES):
+        return False
+    return lower.startswith("session/") or UNIVERSAL_HLS_DIR in lower
 
 
 def playback_proxy_base(session_id: str, media_token: str = "") -> str:

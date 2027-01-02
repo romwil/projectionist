@@ -251,6 +251,8 @@ def app_away_address(home: str) -> str:
     host = parts.hostname or ""
     if not host:
         return ""
+    if is_loopback_host(host):
+        return ""
     display = f"[{host}]" if ":" in host else host
     # The app door listens in plain HTTP on the LAN. Do not keep a user-door HTTPS scheme.
     return f"http://{display}:{resolve_app_door_port()}"

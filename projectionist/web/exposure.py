@@ -17,11 +17,19 @@ def app_door_reachable() -> bool:
     import socket
 
     port = resolve_app_door_port()
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=0.2):
-            return True
-    except OSError:
-        return False
+    import os
+
+    host = (os.environ.get("HOST") or os.environ.get("PROJECTIONIST_HOST") or "").strip()
+    targets = ["127.0.0.1"]
+    if host and host not in {"0.0.0.0", "::", "127.0.0.1", "localhost", "::1"}:
+        targets.insert(0, host)
+    for target in targets:
+        try:
+            with socket.create_connection((target, port), timeout=0.2):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def exposure_payload(request: Any, settings: Any) -> dict[str, Any]:
