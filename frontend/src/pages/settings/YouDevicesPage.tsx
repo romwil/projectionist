@@ -646,7 +646,7 @@ export default function YouDevicesPage() {
           <EmptyState
             title="No other screens are signed in."
             body="When someone else sets up a shared screen, it shows here."
-            testId="other-screens-empty"
+            testId="other-screens-none"
           />
         ) : null}
         {(otherScreens || []).map((row) => (

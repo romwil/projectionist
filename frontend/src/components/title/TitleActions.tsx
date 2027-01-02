@@ -533,7 +533,7 @@ export default function TitleActions({
                   ) : moreOpen && inLibrary && playRatingKey ? (
                     <div className="td-more-group">
                       <p className="td-more-heading">Play in…</p>
-                      <p className="play-in-empty" data-testid="play-in-empty">
+                      <p className="play-in-none" data-testid="play-in-none">
                         No other screens are signed in. Set one up and it shows here.
                       </p>
                     </div>

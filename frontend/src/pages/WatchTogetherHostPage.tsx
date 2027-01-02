@@ -240,7 +240,7 @@ export default function WatchTogetherHostPage() {
             </Button>
           </div>
         ))}
-        {error ? <ActionError message={error} testId="watch-host-error" /> : null}
+        {error ? <ActionError message={error} testId="watch-host-fail" /> : null}
         <div className="watch-host-actions">
           <Button variant="secondary" data-testid="watch-host-end" onClick={() => void endRoom()}>
             End room

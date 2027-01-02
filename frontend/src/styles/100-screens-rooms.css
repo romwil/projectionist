@@ -25,7 +25,7 @@
 }
 
 .play-in-hint,
-.play-in-empty {
+.play-in-none {
   margin: 0;
   color: var(--pj-text2);
   font-size: var(--text-sm, 13px);

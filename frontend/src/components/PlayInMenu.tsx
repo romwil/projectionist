@@ -125,7 +125,7 @@ export default function PlayInMenu({
       {open ? (
         <div className="play-in-menu" role="menu" data-testid="play-in-menu">
           {empty ? (
-            <p className="play-in-empty" data-testid="play-in-empty">
+            <p className="play-in-none" data-testid="play-in-none">
               No other screens are signed in. Set one up and it shows here.
             </p>
           ) : null}
