@@ -5,6 +5,7 @@ import {
   AUTH_METHOD_ORDER,
   LOGIN_PRODUCT_STATEMENT,
   hasDeviceCodeSignIn,
+  hostAllowsPasskey,
   loginDoorDecision,
   loginLede,
   parseInviteInput,
@@ -12,15 +13,12 @@ import {
   resolveSignInMethods,
   shouldExpandLocalForm,
   signInSubtitle,
+  visibleSignInMethods,
 } from "./loginScreen.ts";
 
 describe("resolveAuthMethods", () => {
   it("puts Plex first even when local is listed first upstream", () => {
-    assert.deepEqual(resolveAuthMethods(["local", "oidc", "plex"]), [
-      "plex",
-      "oidc",
-      "local",
-    ]);
+    assert.deepEqual(resolveAuthMethods(["local", "oidc", "plex"]), ["plex", "oidc", "local"]);
   });
 
   it("drops unknown and empty methods", () => {
@@ -49,6 +47,22 @@ describe("resolveSignInMethods", () => {
 
   it("omits passkey when the server does not advertise it", () => {
     assert.deepEqual(resolveSignInMethods(["local", "plex"]), ["plex", "local"]);
+  });
+});
+
+describe("visibleSignInMethods", () => {
+  it("keeps passkey on a named host", () => {
+    assert.equal(hostAllowsPasskey("projectionist.example"), true);
+    assert.deepEqual(visibleSignInMethods(["passkey", "plex"], "localhost"), ["passkey", "plex"]);
+  });
+
+  it("hides passkey on an IP address so the next method is primary", () => {
+    assert.equal(hostAllowsPasskey("127.0.0.1"), false);
+    assert.equal(hostAllowsPasskey("::1"), false);
+    assert.deepEqual(visibleSignInMethods(["passkey", "plex", "local"], "127.0.0.1"), [
+      "plex",
+      "local",
+    ]);
   });
 });
 
@@ -148,7 +162,10 @@ describe("loginDoorDecision (UX-011)", () => {
   const household = { features: { multi_user_enabled: true } };
 
   it("sends a signed-in person to their page instead of the form", () => {
-    assert.equal(loginDoorDecision({ features: household, me: { user: { id: "u1" } } }), "redirect");
+    assert.equal(
+      loginDoorDecision({ features: household, me: { user: { id: "u1" } } }),
+      "redirect",
+    );
   });
 
   it("shows the form only when household mode has no session", () => {
@@ -157,9 +174,15 @@ describe("loginDoorDecision (UX-011)", () => {
   });
 
   it("leaves the door in single-owner mode and goes to setup on first run", () => {
-    assert.equal(loginDoorDecision({ features: { features: { multi_user_enabled: false } } }), "redirect");
     assert.equal(
-      loginDoorDecision({ features: { ...household, setup_state: "setup" }, me: { user: { id: "u1" } } }),
+      loginDoorDecision({ features: { features: { multi_user_enabled: false } } }),
+      "redirect",
+    );
+    assert.equal(
+      loginDoorDecision({
+        features: { ...household, setup_state: "setup" },
+        me: { user: { id: "u1" } },
+      }),
       "setup",
     );
   });

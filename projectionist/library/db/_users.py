@@ -1043,9 +1043,11 @@ class UsersAuthMixin:
     def _open_connection(self) -> sqlite3.Connection:
         # timeout is seconds; check_same_thread=False allows FastAPI worker threads
         # to share Database instances (each call still gets its own connection).
-        # A missing path is a new install: this connect creates the file, and
-        # schema migration writes it immediately. An existing file is opened
-        # with mode=rw so a diagnostic-style reopen cannot create a sibling.
+        # A missing path is a new install only while the schema is first built:
+        # this connect creates the file, and migration writes it immediately.
+        # After that, a missing file stays missing. Recreating it would hide a
+        # renamed or deleted database behind an empty one. An existing file is
+        # opened with mode=rw so a diagnostic-style reopen cannot create a sibling.
         if self.path.is_file():
             from projectionist.dbfiles import open_existing_database
 
@@ -1055,13 +1057,15 @@ class UsersAuthMixin:
                 check_same_thread=False,
                 factory=PooledConnection,
             )
-        else:
+        elif getattr(self, "_connection_pool", None) is None:
             conn = sqlite3.connect(
                 self.path,
                 timeout=SQLITE_BUSY_TIMEOUT_MS / 1000.0,
                 check_same_thread=False,
                 factory=PooledConnection,
             )
+        else:
+            raise FileNotFoundError(self.path)
         conn.file_id = file_id(self.path)
         conn.row_factory = sqlite3.Row
         conn.execute(f"PRAGMA busy_timeout = {int(SQLITE_BUSY_TIMEOUT_MS)}")

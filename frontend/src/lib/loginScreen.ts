@@ -1,4 +1,4 @@
-import type {JsonObject, JsParam} from "../api/types";
+import type { JsonObject, JsParam } from "../api/types";
 /** Pure helpers for the multi-user login screen layout and copy. */
 
 export const AUTH_METHOD_ORDER = ["plex", "oidc", "local"];
@@ -14,7 +14,11 @@ export const SIGN_IN_METHOD_ORDER = ["passkey", ...AUTH_METHOD_ORDER];
 export function resolveAuthMethods(authMethods: JsParam) {
   const enabled = new Set(
     Array.from(authMethods || [])
-      .map((method) => String(method || "").trim().toLowerCase())
+      .map((method) =>
+        String(method || "")
+          .trim()
+          .toLowerCase(),
+      )
       .filter(Boolean),
   );
   return AUTH_METHOD_ORDER.filter((method) => enabled.has(method));
@@ -27,17 +31,52 @@ export function resolveAuthMethods(authMethods: JsParam) {
 export function resolveSignInMethods(authMethods: JsParam): string[] {
   const enabled = new Set(
     Array.from(authMethods || [])
-      .map((method) => String(method || "").trim().toLowerCase())
+      .map((method) =>
+        String(method || "")
+          .trim()
+          .toLowerCase(),
+      )
       .filter(Boolean),
   );
   return SIGN_IN_METHOD_ORDER.filter((method) => enabled.has(method));
 }
 
 /**
+ * Passkeys need a named origin. An IP address cannot be a WebAuthn relying party,
+ * so the Sign in screen hides the passkey button when the page is opened that way.
+ */
+export function hostAllowsPasskey(hostname: string | null | undefined): boolean {
+  const host = String(hostname || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "");
+  if (!host) return false;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return false;
+  if (host.includes(":")) return false;
+  return true;
+}
+
+/**
+ * Methods the Sign in screen can actually offer on this host.
+ * Passkey drops out on an IP address; the next advertised method becomes primary.
+ */
+export function visibleSignInMethods(
+  authMethods: JsParam,
+  hostname: string | null | undefined,
+): string[] {
+  const methods = resolveSignInMethods(authMethods);
+  if (hostAllowsPasskey(hostname)) return methods;
+  return methods.filter((method) => method !== "passkey");
+}
+
+/**
  * Subtitle under the Sign in heading (design/boards/auth/auth-sign-in).
  */
-export function signInSubtitle(authMethods: JsParam): string {
-  const methods = resolveSignInMethods(authMethods);
+export function signInSubtitle(authMethods: JsParam, hostname?: string | null): string {
+  const methods =
+    hostname === undefined
+      ? resolveSignInMethods(authMethods)
+      : visibleSignInMethods(authMethods, hostname);
   if (methods.includes("passkey")) {
     return "Welcome back. A passkey is the quickest: your phone or computer confirms it's you.";
   }
@@ -55,7 +94,12 @@ export function hasDeviceCodeSignIn(features?: JsonObject | null): boolean {
   if (features.capabilities?.device_code) return true;
   if (features.sign_in?.device_code_enabled) return true;
   const methods = Array.isArray(features.auth_methods) ? features.auth_methods : [];
-  return methods.some((m) => String(m || "").trim().toLowerCase() === "device_code");
+  return methods.some(
+    (m) =>
+      String(m || "")
+        .trim()
+        .toLowerCase() === "device_code",
+  );
 }
 
 /**
@@ -96,8 +140,11 @@ export function resolveSafeNextPath(
  * sole enabled sign-in method; otherwise keep them behind the "Username and password"
  * button to match the sign-in board.
  */
-export function shouldExpandLocalForm(authMethods: JsParam): boolean {
-  const methods = resolveSignInMethods(authMethods);
+export function shouldExpandLocalForm(authMethods: JsParam, hostname?: string | null): boolean {
+  const methods =
+    hostname === undefined
+      ? resolveSignInMethods(authMethods)
+      : visibleSignInMethods(authMethods, hostname);
   return methods.length === 1 && methods[0] === "local";
 }
 

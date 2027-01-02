@@ -1,0 +1,19 @@
+{
+  "body": {
+    "intent": {
+      "expires_at": 1700000600,
+      "held_for_youth": false,
+      "id": "00000000-0000-4000-8000-000000000001",
+      "id_type": "rating_key",
+      "item_id": "movie-1",
+      "kind": "title",
+      "media_type": "movie",
+      "needs_accept": false
+    },
+    "status": "play"
+  },
+  "content_type": "application/json",
+  "method": "POST",
+  "path": "/api/devices/me/intent/play",
+  "status": 200
+}

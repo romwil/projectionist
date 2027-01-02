@@ -27,6 +27,8 @@ SHIPPED = {
     "passkeys": 1,
     "device_code": 1,
     "throw": 1,
+    "send_targets": 1,
+    "browser_tab_host": 1,
     "playback_engine": 1,
     "preroll_warm_start": 1,
     "warmup_screen": 1,
