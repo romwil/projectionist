@@ -12,6 +12,7 @@
       "default_persona_id": null,
       "display_name": "Owner",
       "email": null,
+      "has_password": false,
       "id": "bootstrap-owner",
       "is_youth": false,
       "newsletter_opt_in": false,

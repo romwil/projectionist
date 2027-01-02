@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
@@ -36,9 +35,11 @@ def exposure_payload(request: Any, settings: Any) -> dict[str, Any]:
     owner_second = bool(getattr(auth, "require_totp", False)) or str(
         getattr(auth, "owner_code_mode", "off") or "off"
     ) in {"ask", "require"}
-    mcp_lan = True
+    mcp_lan = not bool(getattr(settings, "mcp_remote_enabled", False))
     no_socket = not socket_path.exists()
-    gated = bool(os.environ.get("PROJECTIONIST_PROXY_KIND") or getattr(features, "trust_proxy_headers", False))
+    from projectionist.web.visitor import proxy_kind
+
+    gated = proxy_kind() not in {"", "none"}
     door_on = app_door_reachable()
     return {
         "checked": True,

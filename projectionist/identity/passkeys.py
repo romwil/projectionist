@@ -124,7 +124,8 @@ def begin_registration(*, user_id: str, user_name: str, origin: str, rp_id: str,
         user_id=user_id.encode("utf-8"),
         user_display_name=user_name,
         authenticator_selection=AuthenticatorSelectionCriteria(
-            resident_key=ResidentKeyRequirement.PREFERRED,
+            resident_key=ResidentKeyRequirement.REQUIRED,
+            require_resident_key=True,
             user_verification=UserVerificationRequirement.PREFERRED,
         ),
         exclude_credentials=[
