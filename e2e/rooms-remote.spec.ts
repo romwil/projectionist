@@ -55,6 +55,8 @@ test.describe("Rooms and the remote", () => {
             shared_sessions: 1,
             session_join: 1,
             session_captions: 1,
+            throw: 1,
+            send_targets: 1,
           },
           auth_methods: ["plex"],
         }),
@@ -92,6 +94,41 @@ test.describe("Rooms and the remote", () => {
               },
             },
           ],
+        }),
+      });
+    });
+    await page.route("**/api/devices/send-targets**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          targets: [
+            {
+              id: ROOM,
+              label: "Living Room",
+              kind: "tv",
+              shared_screen: true,
+              own: true,
+              group: "house",
+              starts_now: true,
+              waits_for_play: false,
+              is_youth: false,
+              above_limit: false,
+              needs_accept: false,
+            },
+          ],
+        }),
+      });
+    });
+    await page.route(`**/api/devices/${ROOM}/throw`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          status: "queued",
+          device_id: ROOM,
+          starts_now: true,
+          detail: "Starting in the Living Room.",
         }),
       });
     });
@@ -296,12 +333,12 @@ test.describe("Rooms and the remote", () => {
     await expect(page.getByTestId("session-remote")).not.toContainText("plex-78");
   });
 
-  test("Play in… starts a session on the chosen screen", async ({ page }) => {
+  test("Play in… sends the film to the chosen screen", async ({ page }) => {
     await page.goto("/title/movie/78");
     await expect(page.getByTestId("td-more-btn")).toBeVisible();
     await page.getByTestId("td-more-btn").click();
     await page.getByTestId(`play-in-${ROOM}`).click();
-    await expect(page).toHaveURL(/\/remote\/sess-1$/);
-    await expect(page.getByTestId("session-remote-room")).toHaveText("Living Room");
+    await expect(page.getByText("Starting in the Living Room.")).toBeVisible();
+    await expect(page).not.toHaveURL(/\/remote\//);
   });
 });

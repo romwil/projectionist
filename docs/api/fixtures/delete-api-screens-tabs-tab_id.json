@@ -1,0 +1,11 @@
+{
+  "body": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "status": "ended"
+  },
+  "content_type": "application/json",
+  "example_path": "/api/screens/tabs/00000000-0000-4000-8000-000000000001",
+  "method": "DELETE",
+  "path": "/api/screens/tabs/{tab_id}",
+  "status": 200
+}

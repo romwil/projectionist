@@ -123,7 +123,7 @@ class Harness:
 
 
 def _ensure_playback_secret() -> None:
-    """Native Play derives the playlist token from the session secret (SEC-046)."""
+    """Native Play and library path tokens derive from the session secret (SEC-046)."""
     if not (os.environ.get("DATA_DIR") or "").strip():
         root = Path(tempfile.gettempdir()) / "projectionist-playback-tests"
         root.mkdir(parents=True, exist_ok=True)

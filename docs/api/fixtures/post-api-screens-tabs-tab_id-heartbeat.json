@@ -1,0 +1,11 @@
+{
+  "body": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "status": "live"
+  },
+  "content_type": "application/json",
+  "example_path": "/api/screens/tabs/00000000-0000-4000-8000-000000000001/heartbeat",
+  "method": "POST",
+  "path": "/api/screens/tabs/{tab_id}/heartbeat",
+  "status": 200
+}

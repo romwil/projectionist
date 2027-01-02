@@ -13,6 +13,7 @@ from projectionist.config_store import Settings
 from projectionist.library.db import Database
 from projectionist.library.playback import PlaybackError, PlexCannotPlayError, reset_playback_sessions
 from projectionist.playback.backends.plex import PlexBackend, rewrap_command, variant_url
+from tests.playback_helpers import _ensure_playback_secret
 
 PLEX = "http://plex.test:32400"
 TOKEN = "member-plex-token"
@@ -40,6 +41,7 @@ class PlexBackendTests(unittest.TestCase):
         reset_playback_sessions()
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
+        _ensure_playback_secret()
         self.db = Database(self.root / "play.db")
         self.db.upsert_library_item(
             {

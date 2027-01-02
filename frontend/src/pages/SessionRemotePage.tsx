@@ -3,10 +3,12 @@ import { useLocation, useParams } from "react-router-dom";
 import { renderSVG } from "uqr";
 import {
   decideJoinRequest,
+  decideQueuedSend,
   getAuthMe,
   getFeatures,
   listHouseholdPeers,
   listJoinRequests,
+  listQueuedSends,
   listRooms,
   patchSharedSession,
   postRoomCommand,
@@ -40,6 +42,7 @@ import {
 } from "../lib/sessionRemote";
 
 type JoinAsk = { id: string; display_name: string };
+type QueuedSend = { id: string; sender_name: string };
 
 function clockFrom(payload: JsonObject, previous: SessionClock | null): SessionClock {
   return {
@@ -85,6 +88,7 @@ export default function SessionRemotePage() {
   const [here, setHere] = useState<{ id: string; name: string }[]>([]);
   const [code, setCode] = useState("");
   const [requests, setRequests] = useState<JoinAsk[]>([]);
+  const [queued, setQueued] = useState<QueuedSend[]>([]);
   const [ended, setEnded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -164,9 +168,22 @@ export default function SessionRemotePage() {
             }))
             .filter((row) => row.id),
         );
+        const sends = await listQueuedSends(sessionId).catch(() => null);
+        if (gen !== loadGen.current) return;
+        setQueued(
+          (sends?.sends || [])
+            .map((row) => ({
+              id: String(row.id || ""),
+              sender_name: String(row.sender_name || "Someone"),
+            }))
+            .filter((row) => row.id),
+        );
       }
     } catch {
-      if (gen === loadGen.current) setLoadError("That session is not available.");
+      if (gen === loadGen.current) {
+        setEnded(true);
+        setLoadError("");
+      }
     } finally {
       if (gen === loadGen.current) setLoading(false);
     }
@@ -351,6 +368,12 @@ export default function SessionRemotePage() {
       <div className="settings-page rooms-v3" data-testid="session-remote">
         {loading && !clock ? (
           <Skeleton kind="row" count={4} testId="session-remote-loading" label="Loading the room" />
+        ) : null}
+        {ended && !clock ? (
+          <div data-testid="session-remote-ended">
+            <h1>The room has ended.</h1>
+            <p>Your place is saved.</p>
+          </div>
         ) : null}
         {loadError ? (
           <PartError
@@ -576,6 +599,46 @@ export default function SessionRemotePage() {
             <p className="field-help">
               Pause, skip back, and subtitles. Only the host changes what is playing.
             </p>
+            {queued.map((item) => (
+              <div key={item.id} className="queued-send-card" data-testid={`queued-send-${item.id}`}>
+                <p>{item.sender_name} sent a title. It is up next.</p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid={`queued-keep-${item.id}`}
+                  onClick={() =>
+                    void decideQueuedSend(sessionId, { decision: "keep", send_id: item.id }).then(
+                      () => loadRoom(),
+                    )
+                  }
+                >
+                  Keep for after this
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  data-testid={`queued-switch-${item.id}`}
+                  onClick={() =>
+                    void decideQueuedSend(sessionId, { decision: "switch", send_id: item.id }).then(
+                      () => loadRoom(),
+                    )
+                  }
+                >
+                  Switch now, for everyone
+                </Button>
+                <Button
+                  size="sm"
+                  data-testid={`queued-remove-${item.id}`}
+                  onClick={() =>
+                    void decideQueuedSend(sessionId, { decision: "remove", send_id: item.id }).then(
+                      () => loadRoom(),
+                    )
+                  }
+                >
+                  Remove
+                </Button>
+              </div>
+            ))}
             {requests.map((row) => (
               <div key={row.id} data-testid={`join-request-${row.id}`}>
                 <p>{row.display_name} wants to join.</p>
