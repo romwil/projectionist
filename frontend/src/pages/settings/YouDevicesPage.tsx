@@ -68,20 +68,28 @@ export default function YouDevicesPage() {
   const [accountError, setAccountError] = useState("");
   const [unlinkBusy, setUnlinkBusy] = useState("");
   const linksSeq = useRef(0);
+  const accountSeq = useRef(0);
+  const [accountBusy, setAccountBusy] = useState(false);
 
   function loadAccount() {
+    const seq = ++accountSeq.current;
     return getAuthMe()
       .then((payload) => {
+        if (seq !== accountSeq.current) return;
         setUser(payload?.user || null);
         setAccountError(payload?.user ? "" : "Could not load your account. Try again.");
       })
       .catch((error: unknown) => {
+        if (seq !== accountSeq.current) return;
         setUser(null);
         setAccountError(
           error instanceof Error && error.message
             ? error.message
             : "Could not load your account. Try again.",
         );
+      })
+      .finally(() => {
+        if (seq === accountSeq.current) setAccountBusy(false);
       });
   }
 
@@ -266,7 +274,9 @@ export default function YouDevicesPage() {
     setLinkError("");
     try {
       const result = await linkPlexAccount({ pinId: linkPinId, password: linkPassword });
+      accountSeq.current += 1;
       setUser(result.user);
+      setAccountError("");
       setLinkAuthorized(false);
       setLinkPinId(null);
       setLinkAuthUrl("");
@@ -420,9 +430,13 @@ export default function YouDevicesPage() {
                     type="button"
                     className="ghost"
                     data-testid="link-plex-account-retry"
-                    onClick={() => void loadAccount()}
+                    disabled={accountBusy}
+                    onClick={() => {
+                      setAccountBusy(true);
+                      void loadAccount();
+                    }}
                   >
-                    Try again
+                    {accountBusy ? "Trying…" : "Try again"}
                   </button>
                 </>
               ) : !accountReady ? (
