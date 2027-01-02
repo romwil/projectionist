@@ -32,7 +32,12 @@ import {
 import { startPlexPinPoll } from "../lib/plexPinPoll";
 import { getOwnerCodeStep, ownerCodeStepFrom, type OwnerCodeStep } from "../api/ownerCode";
 import OwnerCodeStepPanel from "../components/ownerCode/OwnerCodeStep";
-import { nativeSheetDone, nativeSheetSearch, nativeSheetTitle, readNativeSheet } from "../lib/nativeSheet";
+import {
+  nativeSheetDone,
+  nativeSheetSearch,
+  nativeSheetTitle,
+  readNativeSheet,
+} from "../lib/nativeSheet";
 
 const PIN_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -154,6 +159,18 @@ export default function LoginPage() {
   }
 
   useEffect(() => {
+    if (typeof window !== "undefined" && !readNativeSheet(location.search)) {
+      const stored = window.sessionStorage.getItem("projectionist.native-sheet") || "";
+      if (stored && readNativeSheet(`?${stored}`)) {
+        window.sessionStorage.removeItem("projectionist.native-sheet");
+        const next = new URLSearchParams(stored);
+        new URLSearchParams(location.search).forEach((value, key) => {
+          if (!next.has(key)) next.set(key, value);
+        });
+        navigate(`${location.pathname}?${next.toString()}`, { replace: true });
+        return;
+      }
+    }
     getFeatures()
       .then(async (data) => {
         const me =
@@ -342,6 +359,9 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
+      if (nativeSheet && typeof window !== "undefined") {
+        window.sessionStorage.setItem("projectionist.native-sheet", nativeSheetSearch(nativeSheet));
+      }
       const data = await startOidcLogin();
       if (data?.authorize_url) {
         window.location.href = data.authorize_url;
@@ -373,7 +393,10 @@ export default function LoginPage() {
       <OwnerCodeStepPanel
         step={ownerStep}
         onDone={() =>
-          void finishSheetOrGoHome().catch((finishError) => setError(formatApiError(finishError)))
+          void finishSheetOrGoHome().catch((finishError) => {
+            setOwnerStep(null);
+            setError(formatApiError(finishError));
+          })
         }
         onLeave={(reason) => {
           setOwnerStep(null);
@@ -409,8 +432,7 @@ export default function LoginPage() {
     ? "Loading sign-in options…"
     : signInSubtitle(features?.auth_methods);
   const hostLabel = typeof window !== "undefined" ? window.location.host : "";
-  const setupHash =
-    typeof window !== "undefined" && window.location.hash.startsWith("#setup=");
+  const setupHash = typeof window !== "undefined" && window.location.hash.startsWith("#setup=");
 
   if (sheetDone && nativeSheet) {
     return (
