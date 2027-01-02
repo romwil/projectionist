@@ -428,6 +428,10 @@ def library_playback_master(
 def library_playback_token_path(session_id: str, token: str, path: str):
     """HLS playlist or segment. The path token is the credential."""
     try:
+        from projectionist.library.playback import token_media_path_allowed
+
+        if not token_media_path_allowed(path):
+            raise PlaybackError("That playback session has ended.", status_code=404)
         session = session_for_media_token(session_id, token)
         asset = proxy_session_asset(session, path, media_token=token)
     except PlaybackError as error:
