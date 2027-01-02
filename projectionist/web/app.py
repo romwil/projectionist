@@ -1652,7 +1652,13 @@ def ready() -> Dict[str, str]:
     settings_problem = settings_file_readiness(DATA_DIR)
     if settings_problem:
         raise HTTPException(status_code=503, detail=settings_problem)
-    db_path = _db().path
+    from projectionist.dbfiles import resolve_database_path
+
+    # Resolve the path without opening SQLite. Opening the job manager here
+    # would recreate a missing file and hide the real database.
+    db_path = resolve_database_path(DATA_DIR)
+    if not db_path.is_file():
+        raise HTTPException(status_code=503, detail="Database missing")
     database_access = database_file_readiness(db_path)
     if database_access:
         raise HTTPException(status_code=503, detail=database_access)
